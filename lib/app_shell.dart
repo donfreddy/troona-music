@@ -38,6 +38,7 @@ import 'package:troona/features/player/domain/use_cases/resolve_opened_file_use_
 import 'package:troona/features/player/presentation/utils/opened_file_handler.dart';
 import 'package:troona/features/player/presentation/utils/play_opened_file.dart';
 import 'package:troona/features/player/presentation/widgets/player_notice_toast.dart';
+import 'package:troona/services/widget/now_playing_launch.dart';
 import 'package:troona/features/settings/presentation/cubit/settings_cubit.dart';
 import 'package:troona/features/settings/presentation/utils/scan_filter_watch.dart';
 import 'package:troona/features/updates/presentation/cubit/update_cubit.dart';
@@ -82,6 +83,15 @@ class _AppShellState extends State<AppShell> {
   LibraryLoaded? _rescanBaseline;
   final _reselect = TabReselectController();
   OpenedFileHandler? _opened;
+  NowPlayingLaunchHandler? _widgetLaunch;
+
+  /// A widget tap on a cold start, before the last session is back: Now
+  /// Playing opens when it comes, if it comes soon (see [_onWidgetTapped]).
+  DateTime? _nowPlayingAskedAt;
+
+  /// Whether the player had a song since the app started: a tap after one
+  /// was dismissed just opens the app.
+  bool _playerHadSong = false;
 
   /// Checks for a due automatic backup on each return to the app.
   late final AppLifecycleListener _lifecycle;
@@ -149,6 +159,10 @@ class _AppShellState extends State<AppShell> {
         resolve: getIt<ResolveOpenedFileUseCase>().call,
         onOpened: _onFileOpened,
       )..start();
+      _widgetLaunch = NowPlayingLaunchHandler(
+        port: getIt<NowPlayingLaunchPort>(),
+        onLaunch: _onWidgetTapped,
+      )..start();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _createMonthlyReplay());
     WidgetsBinding.instance.addPostFrameCallback((_) => _showWhatsNew());
@@ -203,6 +217,37 @@ class _AppShellState extends State<AppShell> {
       sayNotInLibrary: () =>
           AppToast.show(context, context.l10n.openedFileNotInLibrary),
     );
+  }
+
+  /// The home screen widget was tapped: Now Playing, without the morph (the
+  /// mini player may not be up yet). With nothing loaded yet on a cold start
+  /// that has a session to restore, the session coming back in the next
+  /// seconds opens it; else the app simply opens.
+  void _onWidgetTapped() {
+    if (!mounted) return;
+    final router = _router;
+    if (router == null) return;
+    final state = context.read<PlayerBloc>().state;
+    if (state is PlayerActive || state is PlayerLoading) {
+      // The restore's own push must not come on top of this one.
+      _didRestoreFullPlayerRoute = true;
+      if (AppShell.locationOf(router) != FullPlayerPage.routeName) {
+        unawaited(
+          router.push(FullPlayerPage.routeName, extra: FullPlayerPage.noMorph),
+        );
+      }
+    } else if (!_playerHadSong &&
+        !_didRestoreFullPlayerRoute &&
+        getIt<PlaybackSessionStore>().load() != null) {
+      _nowPlayingAskedAt = DateTime.now();
+    }
+  }
+
+  static const _widgetTapPatience = Duration(seconds: 10);
+
+  bool get _widgetAskedNowPlaying {
+    final at = _nowPlayingAskedAt;
+    return at != null && DateTime.now().difference(at) < _widgetTapPatience;
   }
 
   /// "What's new", once after an update that ships notes.
@@ -292,6 +337,7 @@ class _AppShellState extends State<AppShell> {
     _firstAutoBackup?.cancel();
     _noticesSub?.cancel();
     unawaited(_opened?.dispose());
+    unawaited(_widgetLaunch?.dispose());
     _router?.routerDelegate.removeListener(_onRouteChanged);
     _reselect.dispose();
     super.dispose();
@@ -378,10 +424,12 @@ class _AppShellState extends State<AppShell> {
         BlocListener<PlayerBloc, PlayerState>(
           listenWhen: (previous, current) =>
               !_didRestoreFullPlayerRoute &&
-              getIt<PlaybackSessionStore>().wasFullPlayerOpen &&
+              (getIt<PlaybackSessionStore>().wasFullPlayerOpen ||
+                  _widgetAskedNowPlaying) &&
               (current is PlayerLoading || current is PlayerActive),
           listener: (context, state) {
             _didRestoreFullPlayerRoute = true;
+            _nowPlayingAskedAt = null;
             if (GoRouterState.of(context).matchedLocation !=
                 FullPlayerPage.routeName) {
               // The mini player is still expanding from zero height here.
@@ -399,6 +447,7 @@ class _AppShellState extends State<AppShell> {
               PlayerLoading(:final track) => track,
               _ => null,
             };
+            if (track != null) _playerHadSong = true;
             context.read<TrackPaletteCubit>().updateTrack(track);
           },
         ),

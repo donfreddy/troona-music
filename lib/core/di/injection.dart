@@ -131,6 +131,9 @@ import 'package:troona/services/history/play_history_recorder.dart';
 import 'package:troona/services/metadata/artist_artwork_prefetch_service.dart';
 import 'package:troona/services/scanner/artwork_extractor.dart';
 import 'package:troona/services/scanner/media_scanner_service.dart';
+import 'package:troona/services/widget/now_playing_launch.dart';
+import 'package:troona/services/widget/now_playing_widget_sync.dart';
+import 'package:troona/services/widget/platform_now_playing_widget.dart';
 import 'package:troona/core/theme/glass_tier.dart';
 import 'package:troona/core/utils/haptics_helper.dart';
 import 'package:troona/features/player/presentation/bloc/likes/likes_cubit.dart';
@@ -481,8 +484,10 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<GetTracksByIdsUseCase>(
       () => GetTracksByIdsUseCase(getIt()),
     )
-    // "Open with": the activity's channel, read once the shell is up.
+    // "Open with" and the widget's taps: the activity's channels, read once
+    // the shell is up.
     ..registerLazySingleton<OpenedFilePort>(PlatformOpenedFile.new)
+    ..registerLazySingleton<NowPlayingLaunchPort>(PlatformNowPlayingLaunch.new)
     ..registerLazySingleton<ResolveOpenedFileUseCase>(
       () => ResolveOpenedFileUseCase(getIt()),
     )
@@ -650,6 +655,16 @@ Future<void> configureDependencies() async {
   // open.
   getIt.registerSingleton<MediaLikeSync>(
     MediaLikeSync(button: likeButton, likes: getIt(), port: audioPort)..start(),
+  );
+  // Started here: the home screen widget follows the player in every engine,
+  // audio_service's without an activity included.
+  final player = getIt<PlayerBloc>();
+  getIt.registerSingleton<NowPlayingWidgetSync>(
+    NowPlayingWidgetSync(
+      widget: PlatformNowPlayingWidget(),
+      states: player.stream,
+      initial: player.state,
+    )..start(),
   );
 
   getIt.registerFactory<HomeBloc>(() => HomeBloc(repo: getIt()));

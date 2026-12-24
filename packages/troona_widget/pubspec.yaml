@@ -1,0 +1,19 @@
+name: troona_widget
+description: Hands the song playing to Troona's home screen widget, from any Flutter engine.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.8
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.donfreddy.troona.widget
+        pluginClass: TroonaWidgetPlugin

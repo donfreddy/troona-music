@@ -9,6 +9,7 @@ class MainActivity : AudioServiceActivity() {
     private var backupFolder: BackupFolderChannel? = null
     private var opened: OpenedFileChannel? = null
     private var edges: TrackEdgesChannel? = null
+    private var widgetLaunch: NowPlayingLaunchChannel? = null
 
     /** Recreated by the system: its launch intent was already handled. */
     private var restored = false
@@ -27,8 +28,13 @@ class MainActivity : AudioServiceActivity() {
         opened = OpenedFileChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         edges?.dispose()
         edges = TrackEdgesChannel(this, flutterEngine.dartExecutor.binaryMessenger)
-        // Cold start: the file the app was launched with.
-        if (!restored) opened?.offer(intent)
+        widgetLaunch?.dispose()
+        widgetLaunch = NowPlayingLaunchChannel(flutterEngine.dartExecutor.binaryMessenger)
+        // Cold start: the file or the widget the app was launched from.
+        if (!restored) {
+            opened?.offer(intent)
+            widgetLaunch?.offer(intent)
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -37,6 +43,8 @@ class MainActivity : AudioServiceActivity() {
         backupFolder = null
         opened?.dispose()
         opened = null
+        widgetLaunch?.dispose()
+        widgetLaunch = null
         // Left in place: it needs no activity, and the player asks for the
         // next song's edges while music plays on without one.
         edges = null
@@ -55,5 +63,6 @@ class MainActivity : AudioServiceActivity() {
         setIntent(intent)
         // Already running (singleTask: one activity).
         opened?.offer(intent)
+        widgetLaunch?.offer(intent)
     }
 }
