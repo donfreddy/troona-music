@@ -794,12 +794,6 @@ abstract class AppLocalizations {
   /// **'This song can\'t be played. Skipping to the next one.'**
   String get playerCantPlayUnknown;
 
-  /// No description provided for @playerQueueReplaced.
-  ///
-  /// In en, this message translates to:
-  /// **'Queue replaced'**
-  String get playerQueueReplaced;
-
   /// No description provided for @notificationChannelName.
   ///
   /// In en, this message translates to:
@@ -1909,6 +1903,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Up next • {count}'**
   String queueUpNext(int count);
+
+  /// No description provided for @queueNextFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Next from {name}'**
+  String queueNextFrom(String name);
+
+  /// No description provided for @queueNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get queueNext;
+
+  /// No description provided for @queueClearUpNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get queueClearUpNext;
+
+  /// No description provided for @queueClearUpNextHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Up next'**
+  String get queueClearUpNextHint;
 
   /// No description provided for @queueRemoved.
   ///

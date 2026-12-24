@@ -445,9 +445,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'This song can\'t be played. Skipping to the next one.';
 
   @override
-  String get playerQueueReplaced => 'Queue replaced';
-
-  @override
   String get notificationChannelName => 'Playback controls';
 
   @override
@@ -1119,6 +1116,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String queueUpNext(int count) {
     return 'Up next • $count';
   }
+
+  @override
+  String queueNextFrom(String name) {
+    return 'Next from $name';
+  }
+
+  @override
+  String get queueNext => 'Next';
+
+  @override
+  String get queueClearUpNext => 'Clear';
+
+  @override
+  String get queueClearUpNextHint => 'Clear Up next';
 
   @override
   String queueRemoved(String title) {

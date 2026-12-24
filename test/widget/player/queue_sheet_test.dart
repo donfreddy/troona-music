@@ -10,6 +10,7 @@ import 'package:troona/features/library/domain/entities/track.dart';
 import 'package:troona/features/player/data/playback_session_store.dart';
 import 'package:troona/features/player/domain/entities/playback_state.dart';
 import 'package:troona/features/player/domain/entities/queue.dart';
+import 'package:troona/features/player/domain/entities/queue_origin.dart';
 import 'package:troona/features/player/domain/entities/repeat_mode.dart';
 import 'package:troona/features/player/presentation/bloc/player/player_bloc.dart';
 import 'package:troona/features/player/presentation/widgets/queue_sheet.dart';
@@ -30,12 +31,14 @@ void main() {
     WidgetTester tester, {
     int current = 2,
     List<Track>? queue,
+    List<Track> upNext = const [],
+    QueueOrigin? origin,
   }) async {
     final tracks = queue ?? _tracks;
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     port = FakeAudioPort()
-      ..queue = Queue.fromTracks(tracks, startIndex: current)
+      ..queue = Queue.fromTracks(tracks, startIndex: current, upNext: upNext)
       ..duration = const Duration(minutes: 3);
     bloc = buildTestPlayerBloc(port, PlaybackSessionStore(prefs));
     addTearDown(() async {
@@ -46,7 +49,16 @@ void main() {
       unawaited(port.close());
     });
 
-    bloc.add(QueueSetRequested(tracks, startIndex: current));
+    bloc.add(
+      origin == null
+          ? QueueSetRequested(tracks, startIndex: current)
+          : PlayTrackRequested(
+              tracks[current],
+              contextQueue: tracks,
+              contextIndex: current,
+              origin: origin,
+            ),
+    );
     await tester.pump();
     port.status.add(PlaybackStatus.playing);
     await tester.pump();
@@ -84,6 +96,9 @@ void main() {
     return shown..sort((a, b) => y(a).compareTo(y(b)));
   }
 
+  /// How many rows are ahead of the song playing, both parts together.
+  Finder rowsAhead() => find.byType(ReorderableDragStartListener);
+
   /// Scrolls the history into view.
   Future<void> revealHistory(WidgetTester tester) async {
     await tester.drag(find.text('Title c'), const Offset(0, 300));
@@ -104,7 +119,9 @@ void main() {
 
     final now = tester.getTopLeft(find.text('NOW PLAYING')).dy;
     expect(find.text('Title c'), findsOneWidget);
-    expect(find.text('UP NEXT • 3'), findsOneWidget);
+    expect(find.text('NEXT'), findsOneWidget);
+    expect(find.textContaining('UP NEXT'), findsNothing, reason: 'none');
+    expect(rowsAhead(), findsNWidgets(3));
     expect(tester.getTopLeft(find.text('Title d')).dy, greaterThan(now));
     // Now playing opens at the top of the list: no history in sight.
     final listTop = tester.getTopLeft(find.byType(CustomScrollView)).dy;
@@ -206,7 +223,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(port.queueEdits, contains('start add d@4'));
-    expect(find.text('UP NEXT • 2'), findsOneWidget);
+    expect(rowsAhead(), findsNWidgets(2));
   });
 
   testWidgets('a rejected removal comes back and undo does not duplicate it', (
@@ -241,7 +258,7 @@ void main() {
 
     expect(playerOrder(), ['a', 'b', 'c', 'd', 'e', 'f']);
     expect(shownOrder(tester, ['d', 'e', 'f']), ['d', 'e', 'f']);
-    expect(find.text('UP NEXT • 3'), findsOneWidget);
+    expect(rowsAhead(), findsNWidgets(3));
   });
 
   testWidgets('undo while a rejected removal is pending adds nothing', (
@@ -281,7 +298,7 @@ void main() {
 
     expect(port.queueEdits, isEmpty);
     expect(find.text('Undo'), findsNothing);
-    expect(find.text('UP NEXT • 2'), findsOneWidget);
+    expect(rowsAhead(), findsNWidgets(2));
     // Every up next row is on screen, none left slid away.
     for (final id in ['e', 'f']) {
       expect(tester.getTopLeft(find.text('Title $id')).dx, lessThan(200));
@@ -300,7 +317,7 @@ void main() {
     // the list stay.
     expect(bloc.state, isA<PlayerActive>());
     expect(find.text('Title e'), findsOneWidget);
-    expect(find.text('UP NEXT • 3'), findsOneWidget);
+    expect(rowsAhead(), findsNWidgets(3));
   });
 
   testWidgets('the empty up next header follows the repeat mode', (
@@ -394,6 +411,122 @@ void main() {
     port.queueCtrl.add(Queue.fromTracks(tracks, startIndex: 4));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('UP NEXT • 1'), findsOneWidget);
+    expect(rowsAhead(), findsNWidgets(1));
+  });
+
+  group('up next', () {
+    final x = testTrack('x', durationMs: 180000);
+    final y = testTrack('y', durationMs: 180000);
+    const album = QueueOrigin(QueueOriginKind.album, id: '1', name: 'Album');
+
+    testWidgets('songs queued by hand come first, then the album by name', (
+      tester,
+    ) async {
+      await pumpSheet(tester, upNext: [x, y], origin: album);
+
+      expect(find.text('UP NEXT • 2'), findsOneWidget);
+      expect(find.text('NEXT FROM ALBUM'), findsOneWidget);
+      expect(find.text('Clear'), findsOneWidget);
+      expect(shownOrder(tester, ['x', 'y', 'd', 'e', 'f']), [
+        'x',
+        'y',
+        'd',
+        'e',
+        'f',
+      ]);
+      expect(
+        tester.getTopLeft(find.text('NEXT FROM ALBUM')).dy,
+        allOf(
+          greaterThan(tester.getTopLeft(find.text('Title y')).dy),
+          lessThan(tester.getTopLeft(find.text('Title d')).dy),
+        ),
+      );
+    });
+
+    testWidgets('Clear empties it and leaves the album', (tester) async {
+      await pumpSheet(tester, upNext: [x, y], origin: album);
+
+      await tester.tap(find.text('Clear'));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Title x'), findsNothing);
+      expect(find.text('Title y'), findsNothing);
+      expect(find.textContaining('UP NEXT'), findsNothing);
+      expect(rowsAhead(), findsNWidgets(3));
+      expect(playerOrder(), ['a', 'b', 'c', 'd', 'e', 'f']);
+    });
+
+    testWidgets('Clear is named for screen readers', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpSheet(tester, upNext: [x]);
+      expect(find.bySemanticsLabel('Clear Up next'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('a removed song queued by hand goes back into up next', (
+      tester,
+    ) async {
+      await pumpSheet(tester, upNext: [x, y]); // a b c x y d e f
+
+      await tester.drag(find.text('Title y'), const Offset(-500, 0));
+      await dismissFrames(tester);
+      expect(playerOrder(), ['a', 'b', 'c', 'x', 'd', 'e', 'f']);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(playerOrder(), ['a', 'b', 'c', 'x', 'y', 'd', 'e', 'f']);
+      expect([for (final t in port.queue!.upNext) t.id], ['x', 'y']);
+      expect(find.text('UP NEXT • 2'), findsOneWidget);
+    });
+
+    testWidgets('a removed album song goes back into the album', (
+      tester,
+    ) async {
+      await pumpSheet(tester, upNext: [x]); // a b c x d e f
+
+      await tester.drag(find.text('Title d'), const Offset(-500, 0));
+      await dismissFrames(tester);
+      await tester.tap(find.text('Undo'));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(playerOrder(), ['a', 'b', 'c', 'x', 'd', 'e', 'f']);
+      expect([for (final t in port.queue!.upNext) t.id], ['x']);
+      expect(port.queue!.originalTracks, tracks);
+    });
+
+    testWidgets('each part reorders within itself', (tester) async {
+      await pumpSheet(tester, upNext: [x, y]); // a b c x y d e f
+
+      final handle = find.descendant(
+        of: find.ancestor(
+          of: find.text('Title x'),
+          matching: find.byType(Dismissible),
+        ),
+        matching: find.descendant(
+          of: find.byType(ReorderableDragStartListener),
+          matching: find.byType(Icon),
+        ),
+      );
+      // Far down, over the album: it stops at the end of up next.
+      final gesture = await tester.startGesture(tester.getCenter(handle));
+      await tester.pump();
+      for (var i = 0; i < 8; i++) {
+        await gesture.moveBy(const Offset(0, 30));
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(playerOrder(), ['a', 'b', 'c', 'y', 'x', 'd', 'e', 'f']);
+      expect([for (final t in port.queue!.upNext) t.id], ['y', 'x']);
+    });
+
+    testWidgets('with up next and nothing after, no empty header', (
+      tester,
+    ) async {
+      await pumpSheet(tester, current: 5, upNext: [x]);
+      expect(find.text('UP NEXT • 1'), findsOneWidget);
+      expect(find.text('NOTHING UP NEXT'), findsNothing);
+    });
   });
 }
