@@ -126,13 +126,24 @@ class Queue {
   }
 
   /// Where the previous track is, respecting [repeatMode]: from the first
-  /// song queued by hand, the last song of the context played.
+  /// song queued by hand, the last song of the context played. Spent songs
+  /// queued by hand ([spentByHand]) are passed over: once played, they
+  /// left, even before the player takes them out.
   int? get previousIndex {
     if (playbackTracks.isEmpty) return null;
     if (repeatMode == RepeatMode.one) return currentIndex;
-    if (currentIndex > 0) return currentIndex - 1;
-    if (repeatMode == RepeatMode.all) return playbackTracks.length - 1;
-    return null;
+    final spent = spentByHand.toSet();
+    var i = currentIndex - 1;
+    while (i >= 0 && spent.contains(i)) {
+      i--;
+    }
+    if (i >= 0) return i;
+    if (repeatMode != RepeatMode.all) return null;
+    i = playbackTracks.length - 1;
+    while (i > currentIndex && spent.contains(i)) {
+      i--;
+    }
+    return i;
   }
 
   /// Whether there is a track after the current one.

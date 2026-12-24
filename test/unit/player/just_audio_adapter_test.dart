@@ -355,6 +355,18 @@ void main() {
       expect(player.loads, hasLength(loads));
     });
 
+    test('Previous passes over a song queued by hand already played', () async {
+      await setUpAdapter(queue: [a, b, c], start: 0);
+      await adapter.addAllToQueue([x, d], index: 1); // a x d b c
+      // The engine moved on to d: x is spent, not yet taken out.
+      player.indexValue = 2;
+      player.index.add(2);
+      await adapter.skipToPrevious();
+      await pumpEventQueue();
+      expect(player.loads.last, ['a', 'd', 'b', 'c']);
+      expect(player.loadStarts.last.$1, 0);
+    });
+
     test('moved along while paused, it stays paused', () async {
       await setUpAdapter(queue: [a, b, c], start: 1);
       await adapter.addAllToQueue([x], index: 2);

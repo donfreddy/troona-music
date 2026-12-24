@@ -102,6 +102,16 @@ void main() {
         expect(ids(wrapped.withoutSpent().playbackTracks), ['a', 'b']);
       });
 
+      test('Previous passes over a spent song not yet taken out', () {
+        final playingY = queue.jumpTo(2); // a [x] y b c, y playing
+        expect(playingY.previousIndex, 0);
+        expect(playingY.keepsLayoutAt(0), isFalse);
+        expect(ids(playingY.playingAt(0).playbackTracks), ['a', 'y', 'b', 'c']);
+        // Past Up next, back to the album song before it.
+        final atB = queue.jumpTo(3); // a x y [b] c
+        expect(atB.previousIndex, 0);
+      });
+
       test('going back from the first song queued by hand keeps it', () {
         final playing = queue.jumpTo(1);
         expect(playing.previousIndex, 0);
