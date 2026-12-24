@@ -2826,6 +2826,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Starts the next song where the music really ends: silences are skipped, and a song that fades out keeps its own fade.';
 
   @override
+  String get settingsLevelVolume => 'Even out volume';
+
+  @override
+  String get settingsLevelVolumeSubtitle =>
+      'Turns the loudest songs down so every song plays at the same level. An album keeps its own dynamics.';
+
+  @override
   String get settingsDuckSubtitle =>
       'When a notification or a GPS voice speaks, the music gets quieter instead of pausing.';
 

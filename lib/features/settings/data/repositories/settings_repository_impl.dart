@@ -18,6 +18,7 @@ abstract final class _K {
   static const crossfadeSeconds = 'crossfade_seconds';
   static const keepAlbumsWhole = 'keep_albums_whole';
   static const smartTransitions = 'smart_transitions';
+  static const levelVolume = 'level_volume';
   static const fetchOnlineMetadata = 'online_bios_enabled';
   static const fetchArtistArtwork = 'online_photos_enabled';
   static const fetchLyrics = 'online_lyrics_enabled';
@@ -42,6 +43,7 @@ abstract final class _K {
     crossfadeSeconds,
     keepAlbumsWhole,
     smartTransitions,
+    levelVolume,
     fetchOnlineMetadata,
     fetchArtistArtwork,
     fetchLyrics,
@@ -130,6 +132,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
           crossfadeSeconds: _crossfadeSeconds(d.crossfadeSeconds),
           keepAlbumsWhole: _bool(_K.keepAlbumsWhole, d.keepAlbumsWhole),
           smartTransitions: _bool(_K.smartTransitions, d.smartTransitions),
+          levelVolume: _bool(_K.levelVolume, d.levelVolume),
           fetchOnlineMetadata: _bool(
             _K.fetchOnlineMetadata,
             d.fetchOnlineMetadata,
@@ -187,6 +190,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
         _prefs.setInt(_K.crossfadeSeconds, s.crossfadeSeconds),
         _prefs.setBool(_K.keepAlbumsWhole, s.keepAlbumsWhole),
         _prefs.setBool(_K.smartTransitions, s.smartTransitions),
+        _prefs.setBool(_K.levelVolume, s.levelVolume),
         _prefs.setBool(_K.fetchOnlineMetadata, s.fetchOnlineMetadata),
         _prefs.setBool(_K.fetchArtistArtwork, s.fetchArtistArtwork),
         _prefs.setBool(_K.fetchLyrics, s.fetchLyrics),

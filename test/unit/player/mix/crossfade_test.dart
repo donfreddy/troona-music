@@ -5,6 +5,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:troona/features/library/domain/entities/track.dart';
 import 'package:troona/features/player/data/adapters/just_audio_adapter.dart';
+import 'package:troona/features/player/domain/services/volume_leveler.dart';
 import 'package:troona/features/player/domain/entities/mix_settings.dart';
 import 'package:troona/features/player/domain/entities/repeat_mode.dart';
 import 'package:troona/features/player/domain/entities/track_edges.dart';
@@ -25,6 +26,11 @@ void main() {
   late List<Track> tracks;
   late MixSettings settings;
   late Map<String, TrackEdges> edges;
+  late Map<String, double> levels;
+
+  /// Each levelling asked: the song, and the song whose factor it was
+  /// handed.
+  late List<(String, String?)> asks;
   late FakeJustAudioPlayer one;
   late FakeJustAudioPlayer two;
   late JustAudioAdapter adapter;
@@ -35,6 +41,8 @@ void main() {
     ];
     settings = const MixSettings(crossfade: true);
     edges = {};
+    levels = {};
+    asks = [];
   });
 
   /// Runs [body] with an adapter playing [queue] (the four songs) from
@@ -50,6 +58,12 @@ void main() {
       players: [one, two],
       mix: () => settings,
       edgesOf: (track) => edges[track.id],
+      levelAt: (queue, index, carry) {
+        final id = queue.playbackTracks[index].id;
+        asks.add((id, carry?.id));
+        final factor = levels[id] ?? 1;
+        return Levelling(factor, LevelCarry(id, factor));
+      },
     );
     adapter.setQueue(queue ?? tracks, startIndex: start);
     async.elapse(s);
@@ -130,6 +144,58 @@ void main() {
       expect(two.volumes.last, 1);
       expect(two.playing, isTrue);
       expect(index(), 1);
+    });
+  });
+
+  group('volume levelling', () {
+    test('the song coming plays at its factor, given as it was '
+        'prepared', () {
+      levels = {'a': 0.8, 'b': 0.5};
+      run((async) {
+        expect(one.volumes.last, closeTo(0.8, 1e-9));
+        intoTheFade(async);
+        // Half way in, the equal power gain of the song coming, levelled.
+        expect(two.volumes.last, closeTo(math.sqrt1_2 * 0.5, 1e-6));
+        expect(one.volumes.last, closeTo(math.sqrt1_2 * 0.8, 1e-6));
+        at(async, one, end);
+        expect(two.volumes.last, closeTo(0.5, 1e-9));
+      });
+    });
+
+    test('the song coming hands its factor on once it starts, never when '
+        'only prepared', () {
+      run((async) {
+        at(async, one, prepareAt);
+        expect(asks.last, ('b', 'a'));
+        // Dropped, then b comes gapless: handed a's, not its own.
+        settings = MixSettings.off;
+        at(async, one, outAt);
+        one
+          ..indexValue = 1
+          ..index.add(1);
+        async.flushMicrotasks();
+        expect(asks.where((ask) => ask.$1 == 'b'), [('b', 'a'), ('b', 'a')]);
+      });
+    });
+
+    test('started, the song coming hands on to the next', () {
+      run((async) {
+        intoTheFade(async);
+        at(async, one, end);
+        at(async, two, prepareAt);
+        expect(asks.last, ('c', 'b'));
+      });
+    });
+
+    test('a factor found once the song coming is prepared waits for its '
+        'next play', () {
+      run((async) {
+        at(async, one, prepareAt);
+        levels['b'] = 0.5;
+        at(async, one, outAt);
+        at(async, one, end);
+        expect(two.volumes.last, 1);
+      });
     });
   });
 

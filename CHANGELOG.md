@@ -7,6 +7,7 @@ All notable changes to Troona are documented here. The format follows [Keep a Ch
 ### Added
 
 - A home screen widget, on Android: the song playing, with play, pause and skip.
+- Even out volume, on Android: loud songs are turned down to match the rest.
 
 ### Changed
 

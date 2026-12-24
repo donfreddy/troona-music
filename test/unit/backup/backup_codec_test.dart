@@ -734,20 +734,27 @@ void main() {
       final read = BackupCodec.decode(
         BackupCodec.encode(
           withSettings(
-            const AppSettings(keepShuffle: false, lyricsKeepScreenOn: false),
+            const AppSettings(
+              keepShuffle: false,
+              lyricsKeepScreenOn: false,
+              levelVolume: true,
+            ),
           ),
         ),
       );
       expect(read.settings?.keepShuffle, isFalse);
       expect(read.settings?.lyricsKeepScreenOn, isFalse);
+      expect(read.settings?.levelVolume, isTrue);
 
       final json = _json();
       (json['settings'] as Map)
         ..remove('keepShuffle')
-        ..['lyricsKeepScreenOn'] = 'yes';
+        ..['lyricsKeepScreenOn'] = 'yes'
+        ..remove('levelVolume');
       final older = BackupCodec.decode(_bytes(json));
       expect(older.settings?.keepShuffle, isTrue);
       expect(older.settings?.lyricsKeepScreenOn, isTrue);
+      expect(older.settings?.levelVolume, isFalse);
     });
 
     test('the accent and the black background travel; a backup made '

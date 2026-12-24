@@ -4664,6 +4664,18 @@ abstract class AppLocalizations {
   /// **'Starts the next song where the music really ends: silences are skipped, and a song that fades out keeps its own fade.'**
   String get settingsSmartTransitionsSubtitle;
 
+  /// No description provided for @settingsLevelVolume.
+  ///
+  /// In en, this message translates to:
+  /// **'Even out volume'**
+  String get settingsLevelVolume;
+
+  /// No description provided for @settingsLevelVolumeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turns the loudest songs down so every song plays at the same level. An album keeps its own dynamics.'**
+  String get settingsLevelVolumeSubtitle;
+
   /// No description provided for @settingsDuckSubtitle.
   ///
   /// In en, this message translates to:

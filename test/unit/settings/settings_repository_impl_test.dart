@@ -69,6 +69,7 @@ void main() {
       crossfadeSeconds: 9,
       keepAlbumsWhole: false,
       smartTransitions: false,
+      levelVolume: true,
       fetchOnlineMetadata: true,
       fetchArtistArtwork: true,
       fetchLyrics: true,

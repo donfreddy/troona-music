@@ -15,6 +15,8 @@ import 'package:troona/features/player/data/adapters/just_audio_adapter.dart';
 import 'package:troona/features/player/data/adapters/media_like_button.dart';
 import 'package:troona/features/player/data/adapters/resumable_session.dart';
 import 'package:troona/features/player/domain/entities/mix_settings.dart';
+import 'package:troona/features/player/domain/entities/queue.dart';
+import 'package:troona/features/player/domain/services/volume_leveler.dart';
 import 'package:troona/features/player/domain/ports/audio_service_port.dart';
 import 'package:troona/features/settings/domain/entities/app_settings.dart';
 import 'package:troona/l10n/app_localizations.dart';
@@ -43,7 +45,8 @@ final class AudioServiceInitializer {
   /// The equalizer's effects go into the player when it is built: on
   /// Android, unless [probe] found that they broke playback on this phone.
   /// The player reads [mix] whenever a transition between songs is due,
-  /// and [edgesOf] for where the songs' music starts and stops.
+  /// and [edgesOf] for where the songs' music starts and stops; [levelAt]
+  /// gives each song's volume factor as it starts.
   static Future<({AudioServicePort audio, EqualizerPort equalizer})> init(
     AppSettings settings, {
     required MediaLikeButton likeButton,
@@ -51,6 +54,7 @@ final class AudioServiceInitializer {
     required EqualizerProbe probe,
     required MixSettings Function() mix,
     TrackEdges? Function(Track track)? edgesOf,
+    Levelling Function(Queue queue, int index, LevelCarry? carry)? levelAt,
   }) async {
     final effects = Platform.isAndroid && !await probe.broken()
         ? JustAudioEqualizer(probe: probe, decks: JustAudioAdapter.deckCount)
@@ -60,6 +64,7 @@ final class AudioServiceInitializer {
       beforeLoad: effects?.beforeLoad,
       mix: mix,
       edgesOf: edgesOf,
+      levelAt: levelAt,
     );
     effects?.bind(
       sessionIds: adapter.androidAudioSessionIdStreams,

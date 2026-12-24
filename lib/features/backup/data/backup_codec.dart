@@ -479,6 +479,7 @@ abstract final class BackupCodec {
     'crossfadeSeconds': s.crossfadeSeconds,
     'keepAlbumsWhole': s.keepAlbumsWhole,
     'smartTransitions': s.smartTransitions,
+    'levelVolume': s.levelVolume,
     'minTrackSeconds': s.minTrackSeconds,
     'excludedFolders': s.excludedFolders,
     'accent': s.accent.name,
@@ -518,6 +519,10 @@ abstract final class BackupCodec {
     smartTransitions: switch (m['smartTransitions']) {
       final bool b => b,
       _ => const AppSettings().smartTransitions,
+    },
+    levelVolume: switch (m['levelVolume']) {
+      final bool b => b,
+      _ => const AppSettings().levelVolume,
     },
     minTrackSeconds: switch (m['minTrackSeconds']) {
       final int s when AppSettings.minTrackChoices.contains(s) => s,

@@ -163,6 +163,9 @@ class SettingsCubit extends Cubit<SettingsState> {
   Future<void> setSmartTransitions(bool value) =>
       _update((s) => s.copyWith(smartTransitions: value));
 
+  Future<void> setLevelVolume(bool value) =>
+      _update((s) => s.copyWith(levelVolume: value));
+
   Future<void> setHistoryPaused(bool value) =>
       _update((s) => s.copyWith(historyPaused: value));
 

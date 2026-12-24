@@ -2847,6 +2847,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Lance le titre suivant là où la musique s\'arrête vraiment : les silences sont retirés, et un titre qui finit en fondu garde le sien.';
 
   @override
+  String get settingsLevelVolume => 'Uniformiser le volume';
+
+  @override
+  String get settingsLevelVolumeSubtitle =>
+      'Baisse les titres les plus forts pour que tous sonnent au même niveau. Un album garde ses nuances.';
+
+  @override
   String get settingsDuckSubtitle =>
       'Quand une notification ou un GPS parle, la musique baisse au lieu de s\'arrêter.';
 

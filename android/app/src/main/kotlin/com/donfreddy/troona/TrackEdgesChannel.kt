@@ -3,6 +3,7 @@ package com.donfreddy.troona
 import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaCodec
+import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
@@ -27,6 +28,10 @@ import kotlin.math.max
  * returns their level in dBFS per window of `windowMs`. A window holding
  * no sample (past the real end of the audio) reads [NO_DATA]. Deciding
  * what is silence or a fade is left to Dart.
+ *
+ * Also measures a song's loudness for volume levelling (`loudness`): its
+ * K-weighted power per 100 ms ([KWeightedPower]), which Dart gates into
+ * LUFS.
  *
  * One analysis at a time, on a background thread, and never longer than
  * [DEADLINE_MS]: a file that stalls the decoder must not hold up the next.
@@ -59,6 +64,19 @@ class TrackEdgesChannel(
                         }
                     }
                 }
+                "loudness" -> {
+                    val uri = call.argument<String>("uri").orEmpty()
+                    val path = call.argument<String>("path").orEmpty()
+                    meter.execute {
+                        try {
+                            val loudness = loudness(uri, path)
+                            main.post { result.success(loudness) }
+                        } catch (e: Exception) {
+                            val code = if (passing(e)) FAILED else UNREADABLE
+                            main.post { result.error(code, e.javaClass.simpleName, null) }
+                        }
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -80,6 +98,12 @@ class TrackEdgesChannel(
         else -> false
     }
 
+    private fun hasDecoder(mime: String) = runCatching {
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+            !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
+        }
+    }.getOrDefault(false)
+
     /** No decoder on this phone for the file's format. */
     private class NoDecoder(mime: String) : Exception(mime)
 
@@ -93,17 +117,7 @@ class TrackEdgesChannel(
         val deadline = SystemClock.elapsedRealtime() + DEADLINE_MS
         val extractor = MediaExtractor()
         try {
-            if (uri.isNotEmpty()) {
-                extractor.setDataSource(app, Uri.parse(uri), null)
-            } else {
-                extractor.setDataSource(path)
-            }
-            val track = (0 until extractor.trackCount).first {
-                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)
-                    ?.startsWith("audio/") == true
-            }
-            extractor.selectTrack(track)
-            val format = extractor.getTrackFormat(track)
+            val format = open(extractor, uri, path)
             val durationUs = format.getLong(MediaFormat.KEY_DURATION)
             val windowUs = windowMs * 1000L
             val headEndUs = minOf(headMs * 1000L, durationUs)
@@ -116,6 +130,61 @@ class TrackEdgesChannel(
                 "head" to head,
                 "tailFromMs" to tailFromUs / 1000,
                 "tail" to tail,
+            )
+        } finally {
+            extractor.release()
+        }
+    }
+
+    /** Opens the file's audio track; its format. */
+    private fun open(extractor: MediaExtractor, uri: String, path: String): MediaFormat {
+        if (uri.isNotEmpty()) {
+            extractor.setDataSource(app, Uri.parse(uri), null)
+        } else {
+            extractor.setDataSource(path)
+        }
+        val track = (0 until extractor.trackCount).first {
+            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)
+                ?.startsWith("audio/") == true
+        }
+        extractor.selectTrack(track)
+        return extractor.getTrackFormat(track)
+    }
+
+    /**
+     * The song's K-weighted power per [LOUDNESS_SEGMENT_US], for Dart to
+     * measure its loudness (BS.1770). The whole file up to
+     * [LOUDNESS_WHOLE_US]; past that, [LOUDNESS_SPANS] spans of
+     * [LOUDNESS_SPAN_US] spread over it, so a long mix is read in time.
+     */
+    private fun loudness(uri: String, path: String): Map<String, Any> {
+        val deadline = SystemClock.elapsedRealtime() + DEADLINE_MS
+        val extractor = MediaExtractor()
+        try {
+            val format = open(extractor, uri, path)
+            val durationUs = format.getLong(MediaFormat.KEY_DURATION)
+            // Whole, to the end of the stream: a length estimated short (a
+            // variable bitrate file with no index) must not cut it.
+            val spans = if (durationUs <= LOUDNESS_WHOLE_US) {
+                listOf(0L to Long.MAX_VALUE)
+            } else {
+                val step = durationUs / LOUDNESS_SPANS
+                (0 until LOUDNESS_SPANS).map { i ->
+                    val from = i * step + (step - LOUDNESS_SPAN_US) / 2
+                    from to from + LOUDNESS_SPAN_US
+                }
+            }
+            val power = KWeightedPower(LOUDNESS_SEGMENT_US)
+            for ((from, to) in spans) {
+                power.startSpan()
+                decode(extractor, format, from, to, deadline) { pcm, frames, channels, rate, timeUs ->
+                    power.add(pcm, frames, channels, rate, timeUs, from, to)
+                }
+            }
+            return mapOf(
+                "durationMs" to durationUs / 1000,
+                "segmentMs" to LOUDNESS_SEGMENT_US / 1000,
+                "powers" to power.powers(),
             )
         } finally {
             extractor.release()
@@ -137,17 +206,62 @@ class TrackEdgesChannel(
         val windows = ((toUs - fromUs + windowUs - 1) / windowUs).toInt().coerceAtLeast(1)
         val sumSquares = DoubleArray(windows)
         val counts = LongArray(windows)
+        decode(extractor, format, fromUs, toUs, deadline) { pcm, frames, channels, sampleRate, bufferUs ->
+            val frameUs = 1_000_000.0 / sampleRate
+            var frame = 0
+            while (frame < frames) {
+                val timeUs = bufferUs + (frame * frameUs).toLong()
+                if (timeUs >= toUs) break
+                if (timeUs >= fromUs) {
+                    val window = ((timeUs - fromUs) / windowUs).toInt()
+                    val base = frame * channels
+                    var sum = 0.0
+                    for (c in 0 until channels) {
+                        val v = pcm.sample(base + c)
+                        if (v.isFinite()) sum += v * v
+                    }
+                    sumSquares[window] += sum
+                    counts[window] += channels.toLong()
+                }
+                frame += STRIDE
+            }
+        }
+        return DoubleArray(windows) { w ->
+            if (counts[w] == 0L) {
+                NO_DATA
+            } else {
+                val meanSquare = sumSquares[w] / counts[w]
+                if (meanSquare <= 0.0) FLOOR else max(FLOOR, 10 * log10(meanSquare))
+            }
+        }
+    }
+
+    /**
+     * Decodes the audio from [fromUs] (from the sync frame before it) until
+     * past [toUs], handing each output buffer to [sink] with its frame
+     * count, channels, sample rate and time. The sink keeps what is in its
+     * range.
+     */
+    private fun decode(
+        extractor: MediaExtractor,
+        format: MediaFormat,
+        fromUs: Long,
+        toUs: Long,
+        deadline: Long,
+        sink: (pcm: Pcm, frames: Int, channels: Int, sampleRate: Int, timeUs: Long) -> Unit,
+    ) {
         var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
         var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-        var isFloat = false
-        var shortSamples = ShortArray(0)
-        var floatSamples = FloatArray(0)
+        val pcm = Pcm()
 
         extractor.seekTo(fromUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         val mime = format.getString(MediaFormat.KEY_MIME)!!
         val codec = try {
             MediaCodec.createDecoderByType(mime)
         } catch (e: IOException) {
+            // A decoder listed but not made is one busy (playback holds
+            // some): that may pass. None listed is the file's.
+            if (hasDecoder(mime)) throw e
             throw NoDecoder(mime)
         }
         try {
@@ -188,7 +302,7 @@ class TrackEdgesChannel(
                     } else {
                         AudioFormat.ENCODING_PCM_16BIT
                     }
-                    isFloat = when (encoding) {
+                    pcm.isFloat = when (encoding) {
                         AudioFormat.ENCODING_PCM_16BIT -> false
                         AudioFormat.ENCODING_PCM_FLOAT -> true
                         else -> throw IllegalArgumentException("PCM encoding $encoding")
@@ -199,39 +313,8 @@ class TrackEdgesChannel(
                         buffer.position(info.offset)
                         buffer.limit(info.offset + info.size)
                         buffer.order(ByteOrder.nativeOrder())
-                        val samples = if (isFloat) info.size / 4 else info.size / 2
-                        // One bulk copy: a get() per sample is slow.
-                        if (isFloat) {
-                            if (floatSamples.size < samples) floatSamples = FloatArray(samples)
-                            buffer.asFloatBuffer().get(floatSamples, 0, samples)
-                        } else {
-                            if (shortSamples.size < samples) shortSamples = ShortArray(samples)
-                            buffer.asShortBuffer().get(shortSamples, 0, samples)
-                        }
-                        val frames = samples / channels
-                        val frameUs = 1_000_000.0 / sampleRate
-                        val bufferUs = info.presentationTimeUs
-                        var frame = 0
-                        while (frame < frames) {
-                            val timeUs = bufferUs + (frame * frameUs).toLong()
-                            if (timeUs >= toUs) break
-                            if (timeUs >= fromUs) {
-                                val window = ((timeUs - fromUs) / windowUs).toInt()
-                                val base = frame * channels
-                                var sum = 0.0
-                                for (c in 0 until channels) {
-                                    val v = if (isFloat) {
-                                        floatSamples[base + c].toDouble()
-                                    } else {
-                                        shortSamples[base + c] / 32768.0
-                                    }
-                                    if (v.isFinite()) sum += v * v
-                                }
-                                sumSquares[window] += sum
-                                counts[window] += channels.toLong()
-                            }
-                            frame += STRIDE
-                        }
+                        val samples = pcm.read(buffer, info.size)
+                        sink(pcm, samples / channels, channels, sampleRate, info.presentationTimeUs)
                     }
                     codec.releaseOutputBuffer(out, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
@@ -240,14 +323,6 @@ class TrackEdgesChannel(
         } finally {
             runCatching { codec.stop() }
             codec.release()
-        }
-        return DoubleArray(windows) { w ->
-            if (counts[w] == 0L) {
-                NO_DATA
-            } else {
-                val meanSquare = sumSquares[w] / counts[w]
-                if (meanSquare <= 0.0) FLOOR else max(FLOOR, 10 * log10(meanSquare))
-            }
         }
     }
 
@@ -266,12 +341,29 @@ class TrackEdgesChannel(
         private const val FLOOR = -120.0
         private const val NO_DATA = -200.0
 
+        private const val LOUDNESS_SEGMENT_US = 100_000L
+        private const val LOUDNESS_WHOLE_US = 6 * 60 * 1_000_000L
+        private const val LOUDNESS_SPANS = 24
+        private const val LOUDNESS_SPAN_US = 10 * 1_000_000L
+
         /** One analysis at a time, out of the playback's way. */
         private val worker = Executors.newSingleThreadExecutor { runnable ->
             Thread({
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                 runnable.run()
             }, "track-edges")
+        }
+
+        /**
+         * Loudness on a thread of its own, at the lowest priority: a whole
+         * file takes far longer than edges, which must never wait behind
+         * it (the next song's transition is planned from them).
+         */
+        private val meter = Executors.newSingleThreadExecutor { runnable ->
+            Thread({
+                Process.setThreadPriority(Process.THREAD_PRIORITY_LOWEST)
+                runnable.run()
+            }, "track-loudness")
         }
         private val main = Handler(Looper.getMainLooper())
     }
