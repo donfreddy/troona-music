@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc/bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
+import 'package:dartz/dartz.dart' show Either, Unit;
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:injectable/injectable.dart';
@@ -71,20 +72,22 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
   int? _lastPersistedPositionSecond;
 
-  /// Ids of the album, playlist or song the queue was last built from:
-  /// what the queue holds beyond them was queued by hand.
+  /// Ids of the album, playlist or song the queue was last built from, its
+  /// context: playing another of its songs jumps within the queue.
   List<String>? _sourceIds;
 
-  /// The queue a new source replaced while songs queued by hand were still
-  /// to play, for [QueueReplaceUndone]. Only the last one is kept.
-  ({
-    Queue queue,
-    Duration position,
-    bool play,
-    List<String>? sourceIds,
-    QueueOrigin? origin,
-  })?
-  _replaced;
+  /// Whether a [_SpentUpNextDropped] is on its way: one at a time.
+  bool _droppingSpent = false;
+
+  /// How long a song queued by hand stays in the queue once the player
+  /// moved past it: the covers and titles finish sliding to the next song
+  /// before the places shift under them.
+  final Duration _spentDropDelay;
+  Timer? _spentDropTimer;
+
+  /// The song playing when taking spent songs out failed: not tried again
+  /// before another song plays, or a rejected edit would retry forever.
+  String? _spentFailedOn;
 
   final ValueNotifier<QueueOrigin?> _origin = ValueNotifier(null);
 
@@ -129,7 +132,9 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     required PlaybackSessionStore sessionStore,
     required GetTracksByIdsUseCase getTracksByIds,
     bool Function()? keepShuffle,
+    Duration spentDropDelay = const Duration(seconds: 1),
   }) : _playTrack = playTrack,
+       _spentDropDelay = spentDropDelay,
        _pause = pause,
        _resume = resume,
        _seek = seek,
@@ -199,7 +204,6 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       transformer: droppable(),
     );
     on<QueueSetRequested>(_onQueueSetRequested, transformer: droppable());
-    on<QueueReplaceUndone>(_onQueueReplaceUndone, transformer: droppable());
     on<QueueIndexRequested>(_onQueueIndexRequested, transformer: droppable());
     // One handler for every edit type: sequential() only orders events
     // within a single handler.
@@ -234,8 +238,7 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       for (final t in context ?? [event.track]) t.id,
     ];
     // A shuffled queue Settings do not keep shuffled is rebuilt in order,
-    // even for its own source (its Play button): songs queued by hand get
-    // the usual Undo.
+    // even for its own source (its Play button).
     final unshuffles =
         !_keepShuffle() &&
         (_audioServicePort.currentQueue?.shuffleEnabled ?? false);
@@ -247,13 +250,22 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     }
 
     unawaited(AppHaptics.mediumImpact());
-    final replacing = _replaceSource(sourceIds);
+    final upNext = _upNextToKeep();
+    _sourceIds = sourceIds;
     _origin.value = event.origin;
 
     _requestedTrackId = event.track.id;
     emit(PlayerLoading(event.track));
 
-    final result = context != null
+    final result = upNext.isNotEmpty
+        ? await _loadKeepingUpNext(
+            context ?? [event.track],
+            startIndex: context == null ? 0 : event.contextIndex ?? 0,
+            // A song played alone always turns shuffle off.
+            shuffle: context == null ? false : _shuffleOf(asked: event.shuffle),
+            upNext: upNext,
+          )
+        : context != null
         ? await _setQueue(
             SetQueueParams(
               tracks: context,
@@ -269,15 +281,43 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           lastTrack: event.track,
         ),
       );
-    } else if (replacing) {
-      _noticesController.add(const QueueReplaced());
     }
     // The active state arrives through _onTrackChanged and _onStatusChanged
   }
 
+  /// The songs queued by hand a new context keeps ahead of it: Up next of
+  /// the queue playing (the song playing is replaced, even if queued by
+  /// hand). None once the player was dismissed: its queue is a dead one.
+  List<Track> _upNextToKeep() {
+    if (state is PlayerIdle) return const [];
+    return _audioServicePort.currentQueue?.upNext ?? const [];
+  }
+
+  /// Loads [tracks] as the new context, from [startIndex], with [upNext]
+  /// right after its first song. [shuffle] null keeps the current mode;
+  /// repeat stays as it is.
+  Future<Either<Failure, Unit>> _loadKeepingUpNext(
+    List<Track> tracks, {
+    required int startIndex,
+    required bool? shuffle,
+    required List<Track> upNext,
+  }) {
+    final current = _audioServicePort.currentQueue;
+    return _audioServicePort.loadQueue(
+      Queue.fromTracks(
+        tracks,
+        startIndex: startIndex,
+        shuffleEnabled: shuffle ?? current?.shuffleEnabled ?? false,
+        repeatMode: current?.repeatMode ?? RepeatMode.off,
+        upNext: upNext,
+      ),
+      play: true,
+    );
+  }
+
   /// Another song of the source already playing: plays it in the current
-  /// queue, which keeps the songs queued by hand. The current song starts
-  /// over. False when the queue no longer holds [track].
+  /// queue, which keeps Up next. The current song starts over. False when
+  /// the queue's context no longer holds [track].
   Future<bool> _playInQueue(Track track, List<String> sourceIds) async {
     final current = state;
     final queue = _audioServicePort.currentQueue;
@@ -286,10 +326,17 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         !listEquals(sourceIds, _sourceIds)) {
       return false;
     }
-    final index = queue.playbackTracks.indexWhere((t) => t.id == track.id);
+    final tracks = queue.playbackTracks;
+    var index = -1;
+    for (var i = 0; i < tracks.length; i++) {
+      if (!queue.queuedByHand[i] && tracks[i].id == track.id) {
+        index = i;
+        break;
+      }
+    }
     if (index < 0) return false;
     if (index != queue.currentIndex) {
-      add(QueueIndexRequested(index));
+      add(QueueIndexRequested(index, trackId: track.id));
       return true;
     }
     unawaited(AppHaptics.mediumImpact());
@@ -297,61 +344,6 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     await _seek(const SeekParams(position: Duration.zero));
     if (!current.isPlaying) await _resume();
     return true;
-  }
-
-  /// Notes [sourceIds] as the new source of the queue. The queue it
-  /// replaces is kept for an undo when it still held songs queued by hand;
-  /// returns whether it did.
-  bool _replaceSource(List<String> sourceIds) {
-    final current = state;
-    final queue = _audioServicePort.currentQueue;
-    final source = _sourceIds;
-    _replaced =
-        current is PlayerActive &&
-            queue != null &&
-            source != null &&
-            queue.hasAddedAhead(source)
-        ? (
-            queue: queue,
-            position: _progress.value.position,
-            play: current.isPlaying,
-            sourceIds: source,
-            origin: _origin.value,
-          )
-        : null;
-    _sourceIds = sourceIds;
-    return _replaced != null;
-  }
-
-  Future<void> _onQueueReplaceUndone(
-    QueueReplaceUndone event,
-    Emitter<PlayerState> emit,
-  ) async {
-    final replaced = _replaced;
-    final track = replaced?.queue.currentTrack;
-    if (replaced == null || track == null) return;
-    final current = state;
-    _replaced = null;
-    _sourceIds = replaced.sourceIds;
-    _origin.value = replaced.origin;
-
-    _requestedTrackId = track.id;
-    emit(PlayerLoading(track));
-    final result = await _audioServicePort.restoreQueue(
-      replaced.queue,
-      position: replaced.position,
-      play: replaced.play,
-      volume: current is PlayerActive ? current.volume : 1,
-      speed: current is PlayerActive ? current.speed : 1,
-    );
-    if (result.isLeft()) {
-      emit(
-        PlayerError(
-          message: result.fold((f) => f.message, (_) => ''),
-          lastTrack: track,
-        ),
-      );
-    }
   }
 
   Future<void> _onPauseRequested(
@@ -416,6 +408,7 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         _isManualSeeking = false;
       }
     } else {
+      // Up next stays next: the port moves it along when needed.
       await _skipPrevious();
     }
   }
@@ -472,7 +465,6 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     await _clearPersistedSession();
     _sourceIds = null;
     _origin.value = null;
-    _replaced = null;
     emit(const PlayerIdle());
   }
 
@@ -508,13 +500,13 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     final snapshot = _sessionStore.load();
     if (snapshot == null) return;
 
-    final ids = {
+    final wanted = {
       ...snapshot.originalTrackIds,
       ...snapshot.playbackTrackIds,
       snapshot.currentTrackId,
     }.toList(growable: false);
     final cachedTracks = (await _getTracksByIds(
-      ids,
+      wanted,
     )).fold((_) => null, (tracks) => tracks);
     // A song played during the read (a file opened from another app on a
     // cold start) is the player's now: nothing of the session is loaded.
@@ -531,10 +523,15 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         .map((id) => trackById[id])
         .whereType<Track>()
         .toList(growable: false);
-    final playbackTracks = snapshot.playbackTrackIds
-        .map((id) => trackById[id])
-        .whereType<Track>()
-        .toList(growable: false);
+    final playbackTracks = <Track>[];
+    final queuedByHand = <bool>[];
+    final ids = snapshot.playbackTrackIds;
+    for (var i = 0; i < ids.length; i++) {
+      final track = trackById[ids[i]];
+      if (track == null) continue;
+      playbackTracks.add(track);
+      queuedByHand.add(snapshot.upNextIndexes.contains(i));
+    }
 
     // A song the library no longer shows (its file deleted, its folder
     // turned off) leaves the queue, the rest stays; without the song that
@@ -544,19 +541,25 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       await _clearPersistedSession();
       return;
     }
+    final context = [
+      for (var i = 0; i < playbackTracks.length; i++)
+        if (!queuedByHand[i]) playbackTracks[i],
+    ];
     final queue = Queue(
       originalTracks: List.unmodifiable(
-        originalTracks.isEmpty ? playbackTracks : originalTracks,
+        originalTracks.isEmpty ? context : originalTracks,
       ),
       playbackTracks: List.unmodifiable(playbackTracks),
+      queuedByHand: List.unmodifiable(queuedByHand),
       currentIndex: currentIndex,
       shuffleEnabled: snapshot.shuffleEnabled,
       repeatMode: snapshot.repeatMode,
     );
 
     _restoringSnapshot = snapshot;
-    // Songs queued by hand last time are part of the queue now.
-    _sourceIds = [for (final t in playbackTracks) t.id];
+    // The order pages hand their songs in: a shuffled session still knows
+    // its source.
+    _sourceIds = [for (final t in queue.originalTracks) t.id];
     _origin.value = snapshot.origin;
     final loading = PlayerLoading(
       queue.currentTrack ?? playbackTracks[currentIndex],
@@ -590,18 +593,25 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   ) async {
     if (event.tracks.isEmpty) return;
 
-    final replacing = _replaceSource([for (final t in event.tracks) t.id]);
+    final upNext = _upNextToKeep();
+    _sourceIds = [for (final t in event.tracks) t.id];
     _requestedTrackId = event.tracks[event.startIndex].id;
     emit(PlayerLoading(event.tracks[event.startIndex]));
-    final result = await _setQueue(
-      SetQueueParams(
-        tracks: event.tracks,
+    if (upNext.isNotEmpty) {
+      await _loadKeepingUpNext(
+        event.tracks,
         startIndex: event.startIndex,
         shuffle: _shuffleOf(asked: false),
-      ),
-    );
-    if (replacing && result.isRight()) {
-      _noticesController.add(const QueueReplaced());
+        upNext: upNext,
+      );
+    } else {
+      await _setQueue(
+        SetQueueParams(
+          tracks: event.tracks,
+          startIndex: event.startIndex,
+          shuffle: _shuffleOf(asked: false),
+        ),
+      );
     }
   }
 
@@ -611,15 +621,22 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   ) async {
     final current = state;
     if (current is! PlayerActive) return;
-    final queue = current.queue;
+    // The port's queue: the state may not have taken in an edit yet.
+    final queue = _audioServicePort.currentQueue ?? current.queue;
     if (event.index < 0 ||
         event.index >= queue.length ||
         event.index == queue.currentIndex) {
       return;
     }
+    // A song queued by hand taken out meanwhile shifts the places: the
+    // song tapped is not at its index any more.
+    if (event.trackId case final id?
+        when queue.playbackTracks[event.index].id != id) {
+      return;
+    }
     unawaited(AppHaptics.lightImpact());
-    // No Loading state: the engine keeps the same sources, and _TrackChanged
-    // moves the active state to the new index.
+    // No Loading state: _TrackChanged moves the active state to the new
+    // index. The port keeps Up next right after the song jumped to.
     final result = await _skipToIndex(SkipToIndexParams(index: event.index));
     if (result.isLeft()) {
       emit(
@@ -638,12 +655,13 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   TrackRemovedFromQueue? _failedRemoval;
 
   /// Whether the port's queue (the one edits apply to, and up to date:
-  /// edits run one at a time) still has [trackId] at [index], in up next.
-  /// The player may have reached the track while the edit was queued.
+  /// edits run one at a time) still has [trackId] at [index], ahead of the
+  /// song playing. The player may have reached the track while the edit
+  /// was queued.
   bool _isAt(int index, String? trackId) {
-    if (trackId == null) return true;
     final queue = _audioServicePort.currentQueue;
-    if (queue == null) return false;
+    if (queue == null) return trackId == null;
+    if (trackId == null) return true;
     final tracks = queue.playbackTracks;
     return index > queue.currentIndex &&
         index < tracks.length &&
@@ -665,23 +683,39 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         undoing: null,
         :final onQueued,
       ):
-        if (await _queueToEdit() == null) {
+        final queue = await _queueToEdit();
+        if (queue == null) {
           // Nothing loaded: a queue of one is the song playing.
           add(PlayTrackRequested(track));
           return;
         }
         final source = _sourceIds;
-        final result = await _addToQueue(AddToQueueParams(track: track));
+        // At the end of Up next, ahead of the rest of the context.
+        final result = await _addToQueue(
+          AddToQueueParams(track: track, index: queue.upNextEnd),
+        );
         if (result.isRight()) _queued(source, 1, onQueued);
       case TrackAddedToQueue(
         :final track,
         :final index,
+        :final byHand,
         :final undoing,
         :final onQueued,
       ):
         final source = _sourceIds;
+        // Into its part as the queue stands now: a song queued by hand
+        // anywhere else would be spent at once.
+        final queue = _audioServicePort.currentQueue;
+        final at = queue == null
+            ? index
+            : byHand
+            ? (index ?? queue.upNextEnd).clamp(
+                queue.upNextStart,
+                queue.upNextEnd,
+              )
+            : (index ?? queue.length).clamp(queue.upNextEnd, queue.length);
         final result = await _addToQueue(
-          AddToQueueParams(track: track, index: index),
+          AddToQueueParams(track: track, index: at, byHand: byHand),
         );
         // Putting back a song just removed queues nothing new.
         if (undoing == null && result.isRight()) {
@@ -696,6 +730,11 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         if (result.isRight()) _failedRemoval = null;
       case QueueItemMoved(:final oldIndex, :final newIndex, :final trackId):
         if (!_isAt(oldIndex, trackId)) return;
+        // Within Up next or within the context: a song never changes layer.
+        final queue = _audioServicePort.currentQueue;
+        if (queue != null && queue.partOf(oldIndex) != queue.partOf(newIndex)) {
+          return;
+        }
         await _moveQueueItem(
           MoveQueueItemParams(oldIndex: oldIndex, newIndex: newIndex),
         );
@@ -735,11 +774,64 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         final result = await _addToQueue(
           AddToQueueParams.all(
             tracks,
-            index: next ? queue.currentIndex + 1 : null,
+            index: next ? queue.currentIndex + 1 : queue.upNextEnd,
           ),
         );
         if (result.isRight()) _queued(source, tracks.length, onQueued);
+      case UpNextCleared():
+        final queue = _audioServicePort.currentQueue;
+        if (queue == null || queue.upNext.isEmpty) return;
+        // One edit, all or none.
+        await _audioServicePort.removeRangeFromQueue(
+          queue.upNextStart,
+          queue.upNextEnd,
+        );
+      case _SpentUpNextDropped():
+        try {
+          await _dropSpent();
+        } finally {
+          _droppingSpent = false;
+        }
+        // The player may have moved on again meanwhile.
+        _scheduleSpentDrop();
     }
+  }
+
+  /// Takes the spent songs queued by hand out of the port's queue, last
+  /// first, each checked again right before (an edit may have come
+  /// between).
+  Future<void> _dropSpent() async {
+    while (true) {
+      final queue = _audioServicePort.currentQueue;
+      if (state is! PlayerActive || queue == null) return;
+      final spent = queue.spentByHand;
+      if (spent.isEmpty) return;
+      final result = await _removeFromQueue(
+        RemoveFromQueueParams(index: spent.last),
+      );
+      if (result.isLeft()) {
+        _spentFailedOn = queue.currentTrack?.id;
+        return;
+      }
+    }
+  }
+
+  /// Asks for the spent songs queued by hand to be taken out, once the
+  /// player moved past them.
+  void _scheduleSpentDrop() {
+    if (_droppingSpent || isClosed) return;
+    final queue = _audioServicePort.currentQueue;
+    if (state is! PlayerActive || queue == null) return;
+    if (queue.spentByHand.isEmpty) return;
+    if (_spentFailedOn != null && _spentFailedOn == queue.currentTrack?.id) {
+      return;
+    }
+    _spentFailedOn = null;
+    _droppingSpent = true;
+    _spentDropTimer = Timer(_spentDropDelay, () {
+      if (isClosed) return;
+      add(const _SpentUpNextDropped());
+    });
   }
 
   /// Says that [count] songs were queued by hand, on the mini player and
@@ -870,6 +962,7 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
           _persistSession(next);
           _restoringSnapshot = null;
+          _scheduleSpentDrop();
         }
       case PlayerActive():
         final current = state as PlayerActive;
@@ -918,6 +1011,7 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         );
         emit(next);
         _persistSession(next);
+        _scheduleSpentDrop();
       case _:
         break;
     }
@@ -933,6 +1027,7 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       );
       emit(next);
       _persistSession(next);
+      _scheduleSpentDrop();
     }
   }
 
@@ -991,6 +1086,10 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           playbackTrackIds: state.queue.playbackTracks
               .map((t) => t.id)
               .toList(growable: false),
+          upNextIndexes: [
+            for (var i = 0; i < state.queue.length; i++)
+              if (state.queue.queuedByHand[i]) i,
+          ],
           currentIndex: state.queue.currentIndex,
           positionMs: positionMs,
           wasPlaying: state.isPlaying,
@@ -1034,6 +1133,7 @@ final class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
   @override
   Future<void> close() async {
+    _spentDropTimer?.cancel();
     await Future.wait([
       _positionSub.cancel(),
       _bufferedSub.cancel(),

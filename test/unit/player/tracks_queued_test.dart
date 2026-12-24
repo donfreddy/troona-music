@@ -59,11 +59,12 @@ void main() {
     expect(notices, [const TrackQueued(3)]);
   });
 
-  test('Add to queue puts them at the end', () async {
+  test('Add to queue puts them at the end of Up next, before the rest of '
+      'the list', () async {
     await playing();
     bloc.add(TracksQueued([x, y], next: false));
     await pumpEventQueue();
-    expect(queued(), ['a', 'b', 'x', 'y']);
+    expect(queued(), ['a', 'x', 'y', 'b']);
     expect(notices, [const TrackQueued(2)]);
   });
 
@@ -107,7 +108,7 @@ void main() {
       ..add(TrackQueuedNext(x))
       ..add(TrackAddedToQueue(y));
     await pumpEventQueue();
-    expect(queued(), ['a', 'x', 'b', 'y']);
+    expect(queued(), ['a', 'x', 'y', 'b']);
     expect(notices, [const TrackQueued(), const TrackQueued()]);
   });
 
@@ -153,7 +154,7 @@ void main() {
         port.queue = Queue.fromTracks([a, b]);
         port.queueCtrl.add(port.queue!);
         await pumpEventQueue();
-        expect(queued(), ['a', 'b', 'x']);
+        expect(queued(), ['a', 'x', 'b']);
         expect(notices, [const TrackQueued(1)]);
       },
     );

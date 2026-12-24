@@ -26,8 +26,16 @@ abstract interface class PlayerRepository {
     int startIndex,
     bool? shuffle,
   });
-  Future<Either<Failure, Unit>> addToQueue(Track track, {int? index});
-  Future<Either<Failure, Unit>> addAllToQueue(List<Track> tracks, {int? index});
+  Future<Either<Failure, Unit>> addToQueue(
+    Track track, {
+    int? index,
+    bool byHand = true,
+  });
+  Future<Either<Failure, Unit>> addAllToQueue(
+    List<Track> tracks, {
+    int? index,
+    bool byHand = true,
+  });
   Future<Either<Failure, Unit>> removeFromQueue(int index);
   Future<Either<Failure, Unit>> moveQueueItem(int oldIndex, int newIndex);
   Future<Either<Failure, Unit>> setShuffleEnabled(bool enabled);

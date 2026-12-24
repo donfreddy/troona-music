@@ -123,11 +123,11 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
-  testWidgets('swiped left, it goes to the end of the queue', (tester) async {
+  testWidgets('swiped left, it goes to the end of Up next', (tester) async {
     final port = await pump(tester);
     await swipe(tester, -120);
     expect(port.queueEdits.first, startsWith('start add x@'));
-    expect(port.queue!.playbackTracks.last.id, 'x');
+    expect(port.queue!.upNext.last.id, 'x');
     expect(find.text('Added to queue'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });

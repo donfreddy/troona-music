@@ -7,45 +7,208 @@ void main() {
   final a = _track('a'), b = _track('b'), c = _track('c'), d = _track('d');
   List<String> ids(List<Track> tracks) => [for (final t in tracks) t.id];
 
-  group('hasAddedAhead', () {
-    final x = _track('x');
-    final source = ['a', 'b', 'c'];
-    final album = Queue.fromTracks([a, b, c]);
+  group('two layers', () {
+    final x = _track('x'), y = _track('y');
+    List<bool> flags(Queue q) => q.queuedByHand;
 
-    test('a queue that is still its source has nothing added', () {
-      expect(album.hasAddedAhead(source), isFalse);
+    test('a queue from tracks has no song queued by hand', () {
+      final queue = Queue.fromTracks([a, b, c], startIndex: 1);
+      expect(flags(queue), [false, false, false]);
+      expect(queue.upNext, isEmpty);
+      expect(queue.upNextEnd, 2);
     });
 
-    test('a song queued next is ahead until it has played', () {
-      final queued = album.insertAt(1, x);
-      expect(queued.hasAddedAhead(source), isTrue);
-      expect(
-        queued.jumpTo(1).hasAddedAhead(source),
-        isFalse,
-        reason: 'playing',
-      );
-      expect(queued.jumpTo(2).hasAddedAhead(source), isFalse, reason: 'played');
+    test('a new context keeps up next right after its first song', () {
+      final queue = Queue.fromTracks([a, b, c], startIndex: 1, upNext: [x, y]);
+      expect(ids(queue.playbackTracks), ['a', 'b', 'x', 'y', 'c']);
+      expect(flags(queue), [false, false, true, true, false]);
+      expect(ids(queue.originalTracks), ['a', 'b', 'c']);
+      expect(queue.currentTrack, b);
+      expect(ids(queue.upNext), ['x', 'y']);
+      expect(queue.partOf(2), QueuePart.upNext);
+      expect(queue.partOf(4), QueuePart.context);
+      expect(queue.partOf(1), isNull, reason: 'playing');
+      expect(queue.partOf(0), isNull, reason: 'played');
     });
 
-    test('a song of the source queued again counts', () {
-      expect(album.insertAt(3, b).hasAddedAhead(source), isTrue);
-    });
-
-    test('removing or moving songs adds nothing', () {
-      expect(album.removeAt(1).hasAddedAhead(source), isFalse);
-      expect(album.moveItem(2, 1).hasAddedAhead(source), isFalse);
-    });
-
-    test('shuffled, a song added anywhere ahead counts', () {
-      final shuffled = Queue(
-        originalTracks: [a, b, c, x],
-        playbackTracks: [c, a, x, b],
-        currentIndex: 0,
+    test('shuffled, up next still follows the first song', () {
+      final queue = Queue.fromTracks(
+        [a, b, c, d],
+        startIndex: 2,
         shuffleEnabled: true,
-        repeatMode: RepeatMode.off,
+        upNext: [x],
       );
-      expect(shuffled.hasAddedAhead(source), isTrue);
-      expect(shuffled.jumpTo(3).hasAddedAhead(source), isFalse);
+      expect(queue.currentTrack, c);
+      expect(queue.playbackTracks[1], x);
+      expect(flags(queue).where((f) => f).length, 1);
+      expect(queue.queuedByHand[1], isTrue);
+    });
+
+    test('songs queued by hand stay out of the context', () {
+      final queue = Queue.fromTracks([a, b, c]);
+      final next = queue.insertAllAt(1, [x, y], byHand: true);
+      expect(ids(next.playbackTracks), ['a', 'x', 'y', 'b', 'c']);
+      expect(ids(next.originalTracks), ['a', 'b', 'c']);
+      expect(ids(next.upNext), ['x', 'y']);
+      // Removing one leaves the context alone too.
+      final removed = next.removeAt(1);
+      expect(ids(removed.originalTracks), ['a', 'b', 'c']);
+      expect(ids(removed.upNext), ['y']);
+    });
+
+    test('a song in both layers removed from up next stays in the context', () {
+      final queue = Queue.fromTracks([a, b, c]).insertAt(1, c, byHand: true);
+      final removed = queue.removeAt(1);
+      expect(ids(removed.playbackTracks), ['a', 'b', 'c']);
+      expect(ids(removed.originalTracks), ['a', 'b', 'c']);
+    });
+
+    test('a move keeps each entry in its layer and the context order', () {
+      final queue = Queue.fromTracks([a, b, c], upNext: [x, y]);
+      final moved = queue.moveItem(2, 1); // a y x b c
+      expect(ids(moved.upNext), ['y', 'x']);
+      expect(ids(moved.originalTracks), ['a', 'b', 'c']);
+      final context = queue.moveItem(4, 3); // a x y c b
+      expect(ids(context.originalTracks), ['a', 'c', 'b']);
+      expect(flags(context), [false, true, true, false, false]);
+    });
+
+    group('spent', () {
+      final queue = Queue.fromTracks([a, b, c], upNext: [x, y]);
+      // a x y b c
+
+      test('a song queued by hand is not spent while it plays', () {
+        expect(queue.jumpTo(1).spentByHand, isEmpty);
+      });
+
+      test('once the player moves on, it is', () {
+        final next = queue.jumpTo(2);
+        expect(next.spentByHand, [1]);
+        final out = next.withoutSpent();
+        expect(ids(out.playbackTracks), ['a', 'y', 'b', 'c']);
+        expect(out.currentTrack, y);
+        expect(queue.jumpTo(3).spentByHand, [1, 2]);
+      });
+
+      test('repeat all comes back to the context only', () {
+        final last = Queue.fromTracks(
+          [a, b],
+          startIndex: 1,
+          repeatMode: RepeatMode.all,
+          upNext: [x],
+        ); // a b x
+        final wrapped = last.jumpTo(2).jumpTo(0);
+        expect(wrapped.spentByHand, [2]);
+        expect(ids(wrapped.withoutSpent().playbackTracks), ['a', 'b']);
+      });
+
+      test('going back from the first song queued by hand keeps it', () {
+        final playing = queue.jumpTo(1);
+        expect(playing.previousIndex, 0);
+        final back = playing.jumpTo(0);
+        expect(back.spentByHand, isEmpty);
+        expect(ids(back.upNext), ['x', 'y']);
+      });
+    });
+
+    group('playingAt', () {
+      final queue = Queue.fromTracks(
+        [a, b, c, d],
+        startIndex: 1,
+        upNext: [x, y],
+      ); // a b x y c d
+
+      test('a song of up next skips the ones before it, in place', () {
+        final next = queue.playingAt(3);
+        expect(ids(next.playbackTracks), ['a', 'b', 'y', 'c', 'd']);
+        expect(next.currentTrack, y);
+        expect(queue.keepsLayoutAt(3), isTrue);
+      });
+
+      test('forward into the context, up next moves after it', () {
+        final next = queue.playingAt(5);
+        expect(ids(next.playbackTracks), ['a', 'b', 'c', 'd', 'x', 'y']);
+        expect(next.currentTrack, d);
+        expect(ids(next.upNext), ['x', 'y']);
+        expect(queue.keepsLayoutAt(5), isFalse);
+      });
+
+      test('back into the history, up next comes next', () {
+        final next = queue.playingAt(0);
+        expect(ids(next.playbackTracks), ['a', 'x', 'y', 'b', 'c', 'd']);
+        expect(next.currentTrack, a);
+        expect(queue.keepsLayoutAt(0), isFalse);
+      });
+
+      test('back from a song queued by hand, it plays again after', () {
+        final playingX = queue.jumpTo(2); // a b [x] y c d
+        final next = playingX.playingAt(0);
+        expect(ids(next.playbackTracks), ['a', 'x', 'y', 'b', 'c', 'd']);
+        expect(ids(next.upNext), ['x', 'y']);
+        // Back to the song before it: nothing to move.
+        expect(playingX.keepsLayoutAt(1), isTrue);
+      });
+
+      test('forward from a song queued by hand, it is spent', () {
+        final playingY = queue.jumpTo(3).withoutSpent(); // a b [y] c d
+        final next = playingY.playingAt(4);
+        expect(ids(next.playbackTracks), ['a', 'b', 'c', 'd']);
+        expect(next.currentTrack, d);
+        expect(playingY.keepsLayoutAt(4), isTrue);
+      });
+
+      test('without up next, any jump keeps the order', () {
+        final plain = Queue.fromTracks([a, b, c, d], startIndex: 1);
+        for (var i = 0; i < 4; i++) {
+          expect(plain.keepsLayoutAt(i), isTrue, reason: '$i');
+          expect(plain.playingAt(i).playbackTracks, plain.playbackTracks);
+        }
+      });
+    });
+
+    group('shuffle', () {
+      final queue = Queue.fromTracks(
+        [a, b, c, d],
+        startIndex: 1,
+        upNext: [x, y],
+      );
+
+      test('shuffles the context only, up next right after the song', () {
+        final shuffled = queue.toggleShuffle();
+        expect(shuffled.currentTrack, b);
+        expect(ids(shuffled.upNext), ['x', 'y']);
+        expect(shuffled.upNextStart, 1);
+        expect(ids(shuffled.playbackTracks.sublist(3))..sort(), [
+          'a',
+          'c',
+          'd',
+        ]);
+        expect(ids(shuffled.originalTracks), ['a', 'b', 'c', 'd']);
+      });
+
+      test('back in order, up next after the same song', () {
+        final back = queue.toggleShuffle().toggleShuffle();
+        expect(ids(back.playbackTracks), ['a', 'b', 'x', 'y', 'c', 'd']);
+        expect(back.currentTrack, b);
+      });
+
+      test('while a song queued by hand plays, it keeps playing', () {
+        final playingX = queue.jumpTo(2);
+        final shuffled = playingX.toggleShuffle();
+        expect(shuffled.currentTrack, x);
+        expect(shuffled.playingByHand, isTrue);
+        expect(shuffled.playbackTracks.first, b, reason: 'the context song');
+        expect(ids(shuffled.upNext), ['y']);
+        final back = shuffled.toggleShuffle();
+        expect(ids(back.playbackTracks), ['a', 'b', 'x', 'y', 'c', 'd']);
+        expect(back.currentTrack, x);
+      });
+
+      test('spent entries are left out', () {
+        final spent = queue.jumpTo(3).toggleShuffle(); // y playing
+        expect(ids(spent.playbackTracks).where((id) => id == 'x'), isEmpty);
+        expect(spent.currentTrack, y);
+      });
     });
   });
 

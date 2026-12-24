@@ -423,6 +423,11 @@ class JustAudioAdapter implements AudioServicePort {
       if (queue == null || index < 0 || index >= queue.length) {
         return left(const PlaybackFailure('Queue index out of range'));
       }
+      // Up next stays right after the song jumped to: here, so the lock
+      // screen and Android Auto keep it as well as the app.
+      if (!queue.keepsLayoutAt(index)) {
+        return await loadQueue(queue.playingAt(index), play: true);
+      }
       _interrupt();
       await _switchTrack(() => _player.seek(Duration.zero, index: index));
       await _play();
@@ -434,6 +439,13 @@ class JustAudioAdapter implements AudioServicePort {
 
   @override
   Future<Either<Failure, Unit>> skipToPrevious() async {
+    // Back past Up next, from whatever asked (the app, a headset, the lock
+    // screen): Up next moves along, so it still comes next.
+    final queue = _currentQueue;
+    final target = queue?.previousIndex;
+    if (queue != null && target != null && !queue.keepsLayoutAt(target)) {
+      return loadQueue(queue.playingAt(target), play: _playIntent.value);
+    }
     _interrupt();
     try {
       if (_player.hasPrevious) {
@@ -474,6 +486,32 @@ class JustAudioAdapter implements AudioServicePort {
           initialIndex: newQueue.currentIndex,
         ),
         play: true,
+      );
+    } on PlayerException catch (e) {
+      return left(PlaybackFailure(e.message ?? 'Audio source error'));
+    } catch (e, st) {
+      return left(ErrorHandler.handle(e, st));
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> loadQueue(
+    Queue queue, {
+    required bool play,
+  }) async {
+    _interrupt();
+    try {
+      if (queue.playbackTracks.isEmpty) {
+        return left(const PlaybackFailure('Queue is empty'));
+      }
+      // Paused, nothing fades: the load only swaps the sources.
+      return await _loadQueue(
+        queue,
+        () => _player.setAudioSources(
+          queue.playbackTracks.map(_toAudioSource).toList(),
+          initialIndex: queue.currentIndex,
+        ),
+        play: play,
       );
     } on PlayerException catch (e) {
       return left(PlaybackFailure(e.message ?? 'Audio source error'));
@@ -525,14 +563,17 @@ class JustAudioAdapter implements AudioServicePort {
 
   // just_audio 0.10.x: edit the playlist without a full reload.
   @override
-  Future<Either<Failure, Unit>> addToQueue(Track track, {int? index}) =>
-      index == null
+  Future<Either<Failure, Unit>> addToQueue(
+    Track track, {
+    int? index,
+    bool byHand = true,
+  }) => index == null
       ? _editQueue(
-          (queue) => queue.addTrack(track),
+          (queue) => queue.addTrack(track, byHand: byHand),
           () => _player.addAudioSource(_toAudioSource(track)),
         )
       : _editQueue(
-          (queue) => queue.insertAt(index, track),
+          (queue) => queue.insertAt(index, track, byHand: byHand),
           () => _player.insertAudioSource(index, _toAudioSource(track)),
         );
 
@@ -540,15 +581,20 @@ class JustAudioAdapter implements AudioServicePort {
   Future<Either<Failure, Unit>> addAllToQueue(
     List<Track> tracks, {
     int? index,
+    bool byHand = true,
   }) {
     final sources = [for (final track in tracks) _toAudioSource(track)];
     return index == null
         ? _editQueue(
-            (queue) => queue.insertAllAt(queue.playbackTracks.length, tracks),
+            (queue) => queue.insertAllAt(
+              queue.playbackTracks.length,
+              tracks,
+              byHand: byHand,
+            ),
             () => _player.addAudioSources(sources),
           )
         : _editQueue(
-            (queue) => queue.insertAllAt(index, tracks),
+            (queue) => queue.insertAllAt(index, tracks, byHand: byHand),
             () => _player.insertAudioSources(index, sources),
           );
   }
@@ -558,6 +604,15 @@ class JustAudioAdapter implements AudioServicePort {
     (queue) => queue.removeAt(index),
     () => _player.removeAudioSourceAt(index),
   );
+
+  @override
+  Future<Either<Failure, Unit>> removeRangeFromQueue(int start, int end) =>
+      end <= start
+      ? Future.value(right(unit))
+      : _editQueue(
+          (queue) => queue.removeRange(start, end),
+          () => _player.removeAudioSourceRange(start, end),
+        );
 
   @override
   Future<Either<Failure, Unit>> moveQueueItem(int oldIndex, int newIndex) =>

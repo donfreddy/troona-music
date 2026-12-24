@@ -66,6 +66,7 @@ PlayerBloc buildTestPlayerBloc(
     sessionStore: store,
     getTracksByIds: GetTracksByIdsUseCase(library ?? UnusedLibrary()),
     keepShuffle: keepShuffle,
+    spentDropDelay: Duration.zero,
   );
 }
 
@@ -155,15 +156,30 @@ final class FakeAudioPort implements AudioServicePort {
     return _ok;
   }
 
+  /// Like the real adapter, a skip that would leave Up next behind loads
+  /// [Queue.playingAt] instead ([loadedQueues]); the plain skip is counted
+  /// either way, and moves nothing.
   @override
   Future<Either<Failure, Unit>> skipToPrevious() {
     skipPreviousCalls++;
+    final queue = this.queue;
+    final target = queue?.previousIndex;
+    if (queue != null && target != null && !queue.keepsLayoutAt(target)) {
+      return loadQueue(queue.playingAt(target), play: true);
+    }
     return _ok;
   }
 
   @override
   Future<Either<Failure, Unit>> skipToIndex(int index) {
     indexJumps.add(index);
+    final queue = this.queue;
+    if (queue != null &&
+        index >= 0 &&
+        index < queue.length &&
+        !queue.keepsLayoutAt(index)) {
+      return loadQueue(queue.playingAt(index), play: true);
+    }
     return _ok;
   }
 
@@ -239,25 +255,33 @@ final class FakeAudioPort implements AudioServicePort {
   }
 
   @override
-  Future<Either<Failure, Unit>> addToQueue(Track track, {int? index}) => _edit(
+  Future<Either<Failure, Unit>> addToQueue(
+    Track track, {
+    int? index,
+    bool byHand = true,
+  }) => _edit(
     'add ${track.id}@$index',
-    (q) => index == null
-        ? q.insertAt(q.playbackTracks.length, track)
-        : q.insertAt(index, track),
+    (q) => q.insertAt(index ?? q.playbackTracks.length, track, byHand: byHand),
   );
 
   @override
   Future<Either<Failure, Unit>> addAllToQueue(
     List<Track> tracks, {
     int? index,
+    bool byHand = true,
   }) => _edit(
     'add ${[for (final t in tracks) t.id].join(',')}@$index',
-    (q) => q.insertAllAt(index ?? q.playbackTracks.length, tracks),
+    (q) =>
+        q.insertAllAt(index ?? q.playbackTracks.length, tracks, byHand: byHand),
   );
 
   @override
   Future<Either<Failure, Unit>> removeFromQueue(int index) =>
       _edit('remove $index', (q) => q.removeAt(index));
+
+  @override
+  Future<Either<Failure, Unit>> removeRangeFromQueue(int start, int end) =>
+      _edit('remove $start-$end', (q) => q.removeRange(start, end));
 
   @override
   Future<Either<Failure, Unit>> moveQueueItem(int oldIndex, int newIndex) =>
@@ -272,6 +296,18 @@ final class FakeAudioPort implements AudioServicePort {
   @override
   Future<Either<Failure, Unit>> pause({Duration fade = Duration.zero}) {
     pauseCalls++;
+    return _ok;
+  }
+
+  /// Every [loadQueue] call, in order. Mirrors the real adapter: the queue
+  /// is published (and emitted) before the load.
+  final loadedQueues = <({Queue queue, bool play})>[];
+
+  @override
+  Future<Either<Failure, Unit>> loadQueue(Queue queue, {required bool play}) {
+    loadedQueues.add((queue: queue, play: play));
+    if (failLoads) return _failed;
+    _emitQueue(queue);
     return _ok;
   }
 
@@ -329,14 +365,18 @@ final class PortRepository implements PlayerRepository {
   }) => _port.setQueue(tracks, startIndex: startIndex, shuffle: shuffle);
 
   @override
-  Future<Either<Failure, Unit>> addToQueue(Track track, {int? index}) =>
-      _port.addToQueue(track, index: index);
+  Future<Either<Failure, Unit>> addToQueue(
+    Track track, {
+    int? index,
+    bool byHand = true,
+  }) => _port.addToQueue(track, index: index, byHand: byHand);
 
   @override
   Future<Either<Failure, Unit>> addAllToQueue(
     List<Track> tracks, {
     int? index,
-  }) => _port.addAllToQueue(tracks, index: index);
+    bool byHand = true,
+  }) => _port.addAllToQueue(tracks, index: index, byHand: byHand);
 
   @override
   Future<Either<Failure, Unit>> removeFromQueue(int index) =>

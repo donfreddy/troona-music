@@ -711,7 +711,12 @@ class _MiniPlayerRowState extends State<_MiniPlayerRow>
     if (!armed) AppHaptics.selectionClick();
     // By index, as the Now Playing covers do: under repeat one, Next
     // would replay the song.
-    context.read<PlayerBloc>().add(QueueIndexRequested(target));
+    context.read<PlayerBloc>().add(
+      QueueIndexRequested(
+        target,
+        trackId: widget.state.queue.playbackTracks[target].id,
+      ),
+    );
     _await(target, step);
     if (_reduceMotion) {
       // Nothing slides: the songs fade once the player gets there.
