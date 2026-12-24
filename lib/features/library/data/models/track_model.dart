@@ -192,7 +192,9 @@ class TrackModel {
     editedCoverPath = edit.coverPath;
   }
 
-  /// The folder of the file, with its last slash.
+  /// The folder of the file, with its last slash. Not stored: Isar keeps
+  /// public getters as fields unless told not to.
+  @ignore
   String get folder => path.substring(0, path.lastIndexOf('/') + 1);
 
   /// The tags as the file gives them, under any correction.
