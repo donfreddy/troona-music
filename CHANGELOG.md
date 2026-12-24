@@ -4,6 +4,10 @@ All notable changes to Troona are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- A home screen widget, on Android: the song playing, with play, pause and skip.
+
 ## [2.0.0] - 2026-11-26
 
 ### Added
