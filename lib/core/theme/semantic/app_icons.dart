@@ -200,6 +200,9 @@ abstract final class AppIcons {
   static const IconData crossfadeLength = LucideIcons300.timer;
   static const IconData keepAlbumsWhole = LucideIcons300.disc3;
   static const IconData smartTransitions = LucideIcons300.audioWaveform;
+
+  /// Volume levelling, a setting: songs brought to one loudness.
+  static const IconData levelVolume = LucideIcons300.audioLines;
   static const IconData folder = LucideIcons300.folder;
   static const IconData storageAccess = LucideIcons300.folderLock;
 }

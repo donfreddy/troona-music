@@ -16,6 +16,12 @@ import 'package:troona/features/player/domain/repositories/track_edges_repositor
 import 'package:troona/features/player/data/sources/isar_track_edges_data_source.dart';
 import 'package:troona/features/player/data/repositories/track_edges_repository_impl.dart';
 import 'package:troona/features/player/data/adapters/platform_track_edge_analyzer.dart';
+import 'package:troona/services/mix/track_loudness_prefetcher.dart';
+import 'package:troona/features/player/domain/repositories/track_loudness_repository.dart';
+import 'package:troona/features/player/data/sources/isar_track_loudness_data_source.dart';
+import 'package:troona/features/player/data/repositories/track_loudness_repository_impl.dart';
+import 'package:troona/features/player/data/adapters/platform_track_loudness_analyzer.dart';
+import 'package:troona/features/player/domain/services/volume_leveler.dart';
 import 'package:troona/core/utils/app_logger.dart';
 import 'package:troona/core/database/app_database.dart';
 import 'package:troona/core/network/api_client.dart';
@@ -177,6 +183,7 @@ Future<void> configureDependencies() async {
     ...IsarPlayHistoryDataSource.schemas,
     ...IsarLyricsDataSource.schemas,
     ...IsarTrackEdgesDataSource.schemas,
+    ...IsarTrackLoudnessDataSource.schemas,
   ]);
   final historySource = IsarPlayHistoryDataSource(isar);
   final editSource = IsarTrackEditDataSource(isar);
@@ -197,6 +204,12 @@ Future<void> configureDependencies() async {
       TrackEdgesRepositoryImpl(
         store: IsarTrackEdgesDataSource(isar),
         analyzer: PlatformTrackEdgeAnalyzer(),
+      ),
+    )
+    ..registerSingleton<TrackLoudnessRepository>(
+      TrackLoudnessRepositoryImpl(
+        store: IsarTrackLoudnessDataSource(isar),
+        analyzer: PlatformTrackLoudnessAnalyzer(),
       ),
     );
   // Before the recorder starts: it only runs while the daily totals are
@@ -293,13 +306,27 @@ Future<void> configureDependencies() async {
   );
   // The handler is built before the player it resumes: it waits for it.
   final lastSession = Completer<ResumableSession>();
-  MixSettings mix() => _mixOf(
-    getIt.isRegistered<SettingsCubit>()
-        ? switch (getIt<SettingsCubit>().state) {
-            SettingsLoaded(:final settings) => settings,
-            _ => initialSettings,
-          }
-        : initialSettings,
+  // The cubit is registered further down; until then, the settings just
+  // loaded.
+  AppSettings settingsNow() => getIt.isRegistered<SettingsCubit>()
+      ? switch (getIt<SettingsCubit>().state) {
+          SettingsLoaded(:final settings) => settings,
+          _ => initialSettings,
+        }
+      : initialSettings;
+  MixSettings mix() => _mixOf(settingsNow());
+  // The meter that reads the files is Android's.
+  bool levelling() => Platform.isAndroid && settingsNow().levelVolume;
+  final leveler = VolumeLeveler(
+    // Measured this session, else stored: a song started from a new queue
+    // is asked before the prefetcher hears of it. The prefetcher is
+    // registered just below, with the port it follows.
+    known: (track) =>
+        (getIt.isRegistered<TrackLoudnessPrefetcher>()
+            ? getIt<TrackLoudnessPrefetcher>().loudnessOf(track)
+            : null) ??
+        getIt<TrackLoudnessRepository>().storedOf(track),
+    enabled: levelling,
   );
   final (audio: audioPort, :equalizer) = await AudioServiceInitializer.init(
     initialSettings,
@@ -307,13 +334,13 @@ Future<void> configureDependencies() async {
     lastSession: lastSession.future,
     probe: EqualizerProbe(sharedPrefs),
     // Read whenever a transition is due: a change applies to the next one.
-    // The cubit is registered further down; until then, the settings just
-    // loaded.
     mix: mix,
     // The prefetcher is registered just below, with the port it follows.
     edgesOf: (track) => getIt.isRegistered<TrackEdgesPrefetcher>()
         ? getIt<TrackEdgesPrefetcher>().edgesOf(track)
         : null,
+    // Read as each song starts: a change applies to the next one.
+    levelAt: leveler.levelAt,
   );
   getIt
     ..registerSingleton<AudioServicePort>(audioPort)
@@ -329,6 +356,15 @@ Future<void> configureDependencies() async {
           final m = mix();
           return Platform.isAndroid && m.crossfade && m.smart;
         },
+      )..start(),
+    )
+    // Measures the song playing, the next and the rest of its album run
+    // while volume levelling is on, so their factor is known as they start.
+    ..registerSingleton<TrackLoudnessPrefetcher>(
+      TrackLoudnessPrefetcher(
+        port: audioPort,
+        repository: getIt(),
+        wanted: levelling,
       )..start(),
     );
 

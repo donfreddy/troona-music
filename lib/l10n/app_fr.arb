@@ -761,6 +761,8 @@
   "settingsKeepAlbumsWholeSubtitle": "Les titres qui se suivent sur un album s'enchaînent sans fondu.",
   "settingsSmartTransitions": "Transitions intelligentes",
   "settingsSmartTransitionsSubtitle": "Lance le titre suivant là où la musique s'arrête vraiment : les silences sont retirés, et un titre qui finit en fondu garde le sien.",
+  "settingsLevelVolume": "Uniformiser le volume",
+  "settingsLevelVolumeSubtitle": "Baisse les titres les plus forts pour que tous sonnent au même niveau. Un album garde ses nuances.",
   "settingsDuckSubtitle": "Quand une notification ou un GPS parle, la musique baisse au lieu de s'arrêter.",
   "settingsPauseOnCallSubtitle": "Pendant un appel, ou quand une autre app joue du son.",
   "settingsResumeAfterCallSubtitle": "Une fois l'appel ou la courte interruption passés.",

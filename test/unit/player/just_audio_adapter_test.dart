@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:troona/features/library/domain/entities/track.dart';
 import 'package:troona/features/player/data/adapters/just_audio_adapter.dart';
+import 'package:troona/features/player/domain/services/volume_leveler.dart';
 import 'package:troona/features/player/domain/entities/playback_state.dart';
 import 'package:troona/features/player/domain/entities/queue.dart';
 import 'package:troona/features/player/domain/entities/repeat_mode.dart';
@@ -884,6 +885,172 @@ void main() {
 
         expect(volumes, [1, .5]);
         expect(player.volumes.last, .5);
+      });
+    });
+  });
+
+  group('volume levelling', () {
+    const fade = JustAudioAdapter.fadeDuration;
+    late Map<String, double> levels;
+    late List<String> asked;
+    late List<bool> anew;
+
+    /// An adapter playing [tracks], its fade-in over.
+    void playing(FakeAsync async) {
+      player = FakeJustAudioPlayer();
+      idle = FakeJustAudioPlayer();
+      adapter = JustAudioAdapter(
+        players: [player, idle],
+        levelAt: (queue, index, carry) {
+          final id = queue.playbackTracks[index].id;
+          asked.add(id);
+          anew.add(carry == null);
+          final factor = levels[id] ?? 1;
+          return Levelling(factor, LevelCarry(id, factor));
+        },
+      );
+      adapter.setQueue(tracks);
+      async.elapse(fade * 2);
+    }
+
+    setUp(() {
+      levels = {'a': 0.5, 'b': 0.25};
+      asked = [];
+      anew = [];
+    });
+
+    test('each song plays at its factor, read once as it starts', () {
+      fakeAsync((async) {
+        playing(async);
+        expect(player.volumes.last, 0.5);
+
+        adapter.pause();
+        async.elapse(fade);
+        adapter.resume();
+        async.elapse(fade);
+        expect(player.volumes.last, 0.5);
+        expect(asked, ['a']);
+
+        // A song following gapless takes its own as its index arrives.
+        player
+          ..indexValue = 1
+          ..index.add(1);
+        async.flushMicrotasks();
+        expect(player.volumes.last, 0.25);
+        expect(asked, ['a', 'b']);
+        // The first song starts anew; the next is handed the first's.
+        expect(anew, [true, false]);
+        adapter.dispose();
+      });
+    });
+
+    test('the same song queued by hand then in the context is asked for '
+        'each', () {
+      fakeAsync((async) {
+        playing(async);
+        // a, b queued by hand, then the context's b, c, d.
+        adapter.loadQueue(Queue.fromTracks(tracks, upNext: [b]), play: true);
+        async.elapse(fade * 2);
+        for (final index in [1, 2]) {
+          player
+            ..indexValue = index
+            ..index.add(index);
+          async.flushMicrotasks();
+        }
+        expect(asked, ['a', 'a', 'b', 'b']);
+        adapter.dispose();
+      });
+    });
+
+    test('a factor found while the song plays waits for its next play', () {
+      fakeAsync((async) {
+        playing(async);
+        levels['a'] = 0.1;
+        adapter.seekTo(const Duration(seconds: 30));
+        async.elapse(fade * 2);
+        expect(player.volumes.last, 0.5);
+        adapter.dispose();
+      });
+    });
+
+    test('the same song started again from a new queue is asked again', () {
+      fakeAsync((async) {
+        playing(async);
+        levels['a'] = 0.2;
+        adapter.setQueue(tracks);
+        async.elapse(fade * 2);
+        expect(asked, ['a', 'a']);
+        expect(player.volumes.last, closeTo(0.2, 1e-9));
+        expect(anew, [true, true]);
+        adapter.dispose();
+      });
+    });
+
+    test('after a stop, the same song restored starts anew', () {
+      fakeAsync((async) {
+        playing(async);
+        adapter.stop();
+        async.flushMicrotasks();
+        levels['a'] = 0.2;
+        adapter.restoreQueue(
+          Queue.fromTracks(tracks),
+          position: Duration.zero,
+          play: false,
+          volume: 1,
+          speed: 1,
+        );
+        async.elapse(fade * 2);
+        expect(asked, ['a', 'a']);
+        expect(anew, [true, true]);
+        adapter.dispose();
+      });
+    });
+
+    test('a reload that keeps the position keeps the factor', () {
+      fakeAsync((async) {
+        playing(async);
+        levels['a'] = 0.2;
+        adapter.setShuffleEnabled(true);
+        async.elapse(fade * 2);
+        expect(asked, ['a']);
+        expect(player.volumes.last, 0.5);
+        adapter.dispose();
+      });
+    });
+
+    test('a failed load leaves the song playing at its factor', () {
+      fakeAsync((async) {
+        playing(async);
+        player.loadError = Exception('unsupported format');
+        adapter.setQueue([c, d]);
+        async.elapse(fade * 4);
+        expect(adapter.currentTrack, a);
+        expect(asked, ['a', 'c']);
+        // Back at its own factor, never read again.
+        adapter.resume();
+        async.elapse(fade * 2);
+        expect(player.volumes.last, 0.5);
+        // And it still hands its factor on.
+        player
+          ..indexValue = 1
+          ..index.add(1);
+        async.flushMicrotasks();
+        expect(anew.last, isFalse);
+        adapter.dispose();
+      });
+    });
+
+    test('it scales the volume, never the volume shown', () {
+      fakeAsync((async) {
+        playing(async);
+        final shown = <double>[];
+        adapter.volumeStream.listen(shown.add);
+        adapter.setVolume(0.8);
+        async.flushMicrotasks();
+        expect(player.volumes.last, closeTo(0.4, 1e-9));
+        expect(shown.last, 0.8);
+        expect(shown, isNot(contains(closeTo(0.4, 1e-9))));
+        adapter.dispose();
       });
     });
   });

@@ -1516,6 +1516,8 @@
   "settingsKeepAlbumsWholeSubtitle": "Songs that follow each other on an album play on without a fade.",
   "settingsSmartTransitions": "Smart transitions",
   "settingsSmartTransitionsSubtitle": "Starts the next song where the music really ends: silences are skipped, and a song that fades out keeps its own fade.",
+  "settingsLevelVolume": "Even out volume",
+  "settingsLevelVolumeSubtitle": "Turns the loudest songs down so every song plays at the same level. An album keeps its own dynamics.",
   "settingsDuckSubtitle": "When a notification or a GPS voice speaks, the music gets quieter instead of pausing.",
   "settingsPauseOnCallSubtitle": "During a call, or while another app plays sound.",
   "settingsResumeAfterCallSubtitle": "Once a call or a short interruption is over.",

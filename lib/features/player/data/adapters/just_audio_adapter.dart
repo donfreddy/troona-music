@@ -15,6 +15,7 @@ import 'package:troona/features/player/domain/entities/repeat_mode.dart';
 import 'package:troona/features/player/domain/entities/track_edges.dart';
 import 'package:troona/features/player/domain/ports/audio_service_port.dart';
 import 'package:troona/features/player/domain/services/transition_planner.dart';
+import 'package:troona/features/player/domain/services/volume_leveler.dart';
 
 /// [AudioServicePort] implementation backed by the `just_audio` package.
 ///
@@ -132,24 +133,46 @@ class JustAudioAdapter implements AudioServicePort {
   /// waited for.
   final TrackEdges? Function(Track track) _edgesOf;
 
+  /// The volume factor of the song at an index of a queue, read as it
+  /// starts (volume levelling).
+  final Levelling Function(Queue queue, int index, LevelCarry? carry) _levelAt;
+
+  /// The entry the active deck's levelling factor was read for: the song,
+  /// and whether queued by hand (the same song in Up next then in the
+  /// context is two entries, each with its own factor).
+  ({String id, bool byHand})? _levelled;
+
+  static ({String id, bool byHand})? _entryAt(Queue queue, int index) =>
+      index >= 0 && index < queue.playbackTracks.length
+      ? (id: queue.playbackTracks[index].id, byHand: queue.queuedByHand[index])
+      : null;
+
+  /// What the song playing hands on to the next for levelling, kept once
+  /// it started (`VolumeLeveler`); null when the next starts anew.
+  LevelCarry? _carry;
+
   /// [players] is for tests (one per deck); the app uses the defaults, each
   /// with the effects of its entry in [audioPipelines] (the equalizer), and
   /// calls [beforeLoad] before each load (awaited when it returns a future).
   /// [mix] is read whenever a transition is planned, prepared or started;
   /// without it, songs never overlap. [edgesOf] tells where songs' music
-  /// starts and stops, when known, for smart transitions.
+  /// starts and stops, when known, for smart transitions. [levelAt] gives
+  /// each song's volume factor as it starts (volume levelling); without it,
+  /// every song plays at 1.
   JustAudioAdapter({
     List<AudioPlayer>? players,
     List<AudioPipeline>? audioPipelines,
     Future<void>? Function()? beforeLoad,
     MixSettings Function()? mix,
     TrackEdges? Function(Track track)? edgesOf,
+    Levelling Function(Queue queue, int index, LevelCarry? carry)? levelAt,
   }) : assert(players == null || players.length == deckCount),
        assert(audioPipelines == null || audioPipelines.length == deckCount),
        _decks = [],
        _beforeLoad = beforeLoad,
        _mix = mix ?? _noMix,
-       _edgesOf = edgesOf ?? _noEdges {
+       _edgesOf = edgesOf ?? _noEdges,
+       _levelAt = levelAt ?? _noLevelling {
     for (var i = 0; i < deckCount; i++) {
       final player =
           players?[i] ??
@@ -190,6 +213,9 @@ class JustAudioAdapter implements AudioServicePort {
   static MixSettings _noMix() => MixSettings.off;
 
   static TrackEdges? _noEdges(Track track) => null;
+
+  static Levelling _noLevelling(Queue queue, int index, LevelCarry? carry) =>
+      Levelling.none;
 
   /// Whether [deck] is the active one: an idle deck's events are ignored.
   bool _isActive(_Deck deck) => identical(deck, _active);
@@ -340,6 +366,7 @@ class JustAudioAdapter implements AudioServicePort {
         Queue.single(track),
         () => _player.setAudioSources([_toAudioSource(track)]),
         play: true,
+        fresh: true,
       );
     } on PlayerException catch (e) {
       return left(PlaybackFailure(e.message ?? 'Playback error (${e.code})'));
@@ -486,6 +513,7 @@ class JustAudioAdapter implements AudioServicePort {
           initialIndex: newQueue.currentIndex,
         ),
         play: true,
+        fresh: true,
       );
     } on PlayerException catch (e) {
       return left(PlaybackFailure(e.message ?? 'Audio source error'));
@@ -512,6 +540,7 @@ class JustAudioAdapter implements AudioServicePort {
           initialIndex: queue.currentIndex,
         ),
         play: play,
+        fresh: true,
       );
     } on PlayerException catch (e) {
       return left(PlaybackFailure(e.message ?? 'Audio source error'));
@@ -641,11 +670,14 @@ class JustAudioAdapter implements AudioServicePort {
   /// leaves no queue behind.
   ///
   /// With [play], the track playing fades out before the load and the new
-  /// one fades in.
+  /// one fades in. [fresh] when the song loaded starts from its beginning
+  /// (not a reload that keeps the position): it is given its levelling
+  /// factor again, even when it is the song that was playing.
   Future<Either<Failure, Unit>> _loadQueue(
     Queue queue,
     Future<void> Function() load, {
     bool play = false,
+    bool fresh = false,
   }) async {
     _busy++;
     try {
@@ -656,12 +688,28 @@ class JustAudioAdapter implements AudioServicePort {
       if (play && _audible) await _fade.to(0, switchFadeDuration);
       final generation = ++_loadGeneration;
       final previous = _currentQueue;
+      // The song still playing keeps its factor should the load fail.
+      final levelled = (
+        entry: _levelled,
+        carry: _carry,
+        factor: _active.levelling,
+      );
+      if (fresh) {
+        _levelled = null;
+        _carry = null;
+      }
       if (previous != null) _updateQueue(queue);
       _loadsInFlight++;
       try {
         await (_latestLoad = load());
       } catch (_) {
         if (generation == _loadGeneration && previous != null) {
+          _levelled = levelled.entry;
+          _carry = levelled.carry;
+          if (_active.levelling != levelled.factor) {
+            _active.levelling = levelled.factor;
+            _logged(_active.applyVolume());
+          }
           _updateQueue(previous);
         }
         rethrow;
@@ -869,6 +917,9 @@ class JustAudioAdapter implements AudioServicePort {
   @override
   Future<void> stop() {
     _playIntent.add(false);
+    // Whatever plays next starts anew, the same song included.
+    _levelled = null;
+    _carry = null;
     _interrupt(fadeOut: Duration.zero);
     _fade.stop();
     return _player.stop();
@@ -1010,6 +1061,10 @@ class JustAudioAdapter implements AudioServicePort {
       // A deck faded out by the transition before may still be stopping.
       await coming.released;
       if (generation != _mixGeneration) return;
+      // Read only: kept once the song coming starts.
+      final levelling = _levelAt(queue, transition.nextIndex, _carry);
+      coming.levelling = levelling.factor;
+      transition.carry = levelling.carry;
       await coming.setMix(0);
       if (generation != _mixGeneration) return;
       await coming.player.setLoopMode(_mapRepeatMode(queue.repeatMode));
@@ -1075,6 +1130,10 @@ class JustAudioAdapter implements AudioServicePort {
     _logged(coming.fade.jump(1));
     _playInBackground(coming.player);
     _activeDeck.add(coming);
+    // The song coming got its levelling factor as it was prepared: a
+    // measure found since must not change it as it fades in.
+    _levelled = _entryAt(_currentQueue!, transition.nextIndex);
+    _carry = transition.carry;
     _updateQueue(_currentQueue!.copyWith(currentIndex: transition.nextIndex));
     // The deck leaving still holds the queue: should it move on or end by
     // itself, it stops at once. Both streams replay their value on listen.
@@ -1189,7 +1248,25 @@ class JustAudioAdapter implements AudioServicePort {
       _dropTransition();
     }
     _currentQueue = queue;
+    _levelFor(queue);
     _queueSubject.add(queue);
+  }
+
+  /// Gives the active deck the levelling factor of the song it now plays:
+  /// once per song, as it starts, never while it plays (an edit, a pause or
+  /// repeat one keep it). A song coming in a transition got its factor as
+  /// it was prepared. A skip or a new queue fades in over it; a song that
+  /// follows gapless takes it as its index arrives, a few milliseconds in.
+  void _levelFor(Queue queue) {
+    final entry = _entryAt(queue, queue.currentIndex);
+    if (entry == null || entry == _levelled) return;
+    final levelling = _levelAt(queue, queue.currentIndex, _carry);
+    _levelled = entry;
+    _carry = levelling.carry;
+    final factor = levelling.factor;
+    if (factor == _active.levelling) return;
+    _active.levelling = factor;
+    _logged(_active.applyVolume());
   }
 
   /// Builds an [AudioSource] from a [Track].
@@ -1232,7 +1309,9 @@ class JustAudioAdapter implements AudioServicePort {
 /// One of the adapter's players, with its own fades.
 final class _Deck {
   _Deck(this.player, double Function() level) : _level = level {
-    fade = GainRamp((gain) => player.setVolume(_level() * gain * mix));
+    fade = GainRamp(
+      (gain) => player.setVolume(_level() * levelling * gain * mix),
+    );
   }
 
   final AudioPlayer player;
@@ -1246,10 +1325,15 @@ final class _Deck {
   /// This deck's share of a transition: 1 outside of one.
   double mix = 1;
 
+  /// The song playing's volume levelling factor (at most 1). Like the fade
+  /// and the trim, never on the volume stream or in the saved session.
+  double levelling = 1;
+
   /// Done once a transition that used this deck has let it go.
   Future<void> released = Future.value();
 
-  Future<void> applyVolume() => player.setVolume(_level() * fade.gain * mix);
+  Future<void> applyVolume() =>
+      player.setVolume(_level() * levelling * fade.gain * mix);
 
   Future<void> setMix(double gain) {
     mix = gain;
@@ -1282,6 +1366,9 @@ final class _Transition {
   final _Deck coming;
 
   _Stage stage = _Stage.preparing;
+
+  /// What the song coming hands on for levelling, kept once it starts.
+  LevelCarry? carry;
 
   /// Reads the song leaving's position, once prepared.
   Timer? ticker;

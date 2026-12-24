@@ -54,6 +54,16 @@ class AudioSettingsPage extends StatelessWidget {
           builder: (context, settings) => SettingsSection(
             title: l10n.settingsListening,
             children: [
+              // The files are measured by Android's decoder.
+              if (defaultTargetPlatform == TargetPlatform.android)
+                SettingsTile.switchTile(
+                  icon: AppIcons.levelVolume,
+                  iconColor: SettingsHue.audio,
+                  title: l10n.settingsLevelVolume,
+                  subtitle: l10n.settingsLevelVolumeSubtitle,
+                  value: settings.levelVolume,
+                  onChanged: cubit.setLevelVolume,
+                ),
               SettingsTile.switchTile(
                 icon: AppIcons.keepShuffle,
                 iconColor: SettingsHue.audio,

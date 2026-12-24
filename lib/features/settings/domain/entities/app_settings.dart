@@ -47,6 +47,10 @@ class AppSettings extends Equatable {
   /// files are analysed once, as they are about to play.
   final bool smartTransitions;
 
+  /// Loud songs are turned down so every song sounds as loud (Android:
+  /// their files are measured once, as they are about to play).
+  final bool levelVolume;
+
   // Online extras: opt-in, they send artist and album names to Last.fm and
   // Deezer.
   final bool fetchOnlineMetadata;
@@ -98,6 +102,7 @@ class AppSettings extends Equatable {
     this.crossfadeSeconds = 6,
     this.keepAlbumsWhole = true,
     this.smartTransitions = true,
+    this.levelVolume = false,
     this.fetchOnlineMetadata = false,
     this.fetchArtistArtwork = false,
     this.fetchLyrics = false,
@@ -133,6 +138,7 @@ class AppSettings extends Equatable {
     int? crossfadeSeconds,
     bool? keepAlbumsWhole,
     bool? smartTransitions,
+    bool? levelVolume,
     bool? fetchOnlineMetadata,
     bool? fetchArtistArtwork,
     bool? fetchLyrics,
@@ -158,6 +164,7 @@ class AppSettings extends Equatable {
     crossfadeSeconds: crossfadeSeconds ?? this.crossfadeSeconds,
     keepAlbumsWhole: keepAlbumsWhole ?? this.keepAlbumsWhole,
     smartTransitions: smartTransitions ?? this.smartTransitions,
+    levelVolume: levelVolume ?? this.levelVolume,
     fetchOnlineMetadata: fetchOnlineMetadata ?? this.fetchOnlineMetadata,
     fetchArtistArtwork: fetchArtistArtwork ?? this.fetchArtistArtwork,
     fetchLyrics: fetchLyrics ?? this.fetchLyrics,
@@ -184,6 +191,7 @@ class AppSettings extends Equatable {
     crossfadeSeconds,
     keepAlbumsWhole,
     smartTransitions,
+    levelVolume,
     fetchOnlineMetadata,
     fetchArtistArtwork,
     fetchLyrics,

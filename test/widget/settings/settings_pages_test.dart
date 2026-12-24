@@ -375,6 +375,24 @@ void main() {
       expect(saved.lyricsKeepScreenOn, isFalse);
     });
 
+    testWidgets('the Audio page evens out the volume, on Android only', (
+      tester,
+    ) async {
+      await pump(tester, const AudioSettingsPage());
+      final row = find.text('Even out volume');
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect((settings.state as SettingsLoaded).settings.levelVolume, isTrue);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await pump(tester, const AudioSettingsPage());
+      expect(find.text('Even out volume'), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('the Audio page sets the transitions', (tester) async {
       await pump(tester, const AudioSettingsPage());
       for (final label in [
