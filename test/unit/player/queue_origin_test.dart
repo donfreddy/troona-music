@@ -80,14 +80,12 @@ void main() {
     expect(bloc.origin.value, isNull);
   });
 
-  test('undoing a replaced queue brings its origin back', () async {
+  test('a new playlist keeping Up next names the playlist', () async {
     await play(album, origin: ofAlbum);
     bloc.add(TrackQueuedNext(x));
     await pumpEventQueue();
     await play(playlist, origin: ofPlaylist);
-    bloc.add(const QueueReplaceUndone());
-    await pumpEventQueue();
-    expect(bloc.origin.value, ofAlbum);
+    expect(bloc.origin.value, ofPlaylist);
   });
 
   test('it is saved with the session, and dismissing forgets it', () async {

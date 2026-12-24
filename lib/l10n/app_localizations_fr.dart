@@ -449,9 +449,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce morceau ne peut pas être lu. Passage au suivant.';
 
   @override
-  String get playerQueueReplaced => 'File d\'attente remplacée';
-
-  @override
   String get notificationChannelName => 'Commandes de lecture';
 
   @override
@@ -1128,6 +1125,20 @@ class AppLocalizationsFr extends AppLocalizations {
   String queueUpNext(int count) {
     return 'À suivre • $count';
   }
+
+  @override
+  String queueNextFrom(String name) {
+    return 'Ensuite dans $name';
+  }
+
+  @override
+  String get queueNext => 'Ensuite';
+
+  @override
+  String get queueClearUpNext => 'Effacer';
+
+  @override
+  String get queueClearUpNextHint => 'Effacer À suivre';
 
   @override
   String queueRemoved(String title) {

@@ -8,6 +8,10 @@ final class PlaybackSessionSnapshot {
   final String currentTrackId;
   final List<String> originalTrackIds;
   final List<String> playbackTrackIds;
+
+  /// Places in [playbackTrackIds] of the songs queued by hand (Up next);
+  /// none for sessions saved before the queue had two layers.
+  final List<int> upNextIndexes;
   final int currentIndex;
   final int positionMs;
   final bool wasPlaying;
@@ -23,6 +27,7 @@ final class PlaybackSessionSnapshot {
     required this.currentTrackId,
     required this.originalTrackIds,
     required this.playbackTrackIds,
+    this.upNextIndexes = const [],
     required this.currentIndex,
     required this.positionMs,
     required this.wasPlaying,
@@ -37,6 +42,7 @@ final class PlaybackSessionSnapshot {
     'current_track_id': currentTrackId,
     'original_track_ids': originalTrackIds,
     'playback_track_ids': playbackTrackIds,
+    'up_next_indexes': upNextIndexes,
     'current_index': currentIndex,
     'position_ms': positionMs,
     'was_playing': wasPlaying,
@@ -51,6 +57,11 @@ final class PlaybackSessionSnapshot {
         'name': origin.name,
       },
   };
+
+  /// Missing or broken: none queued by hand, the session stays.
+  static List<int> _indexesFrom(Object? json) => json is List
+      ? List.unmodifiable(json.whereType<int>().where((i) => i >= 0))
+      : const [];
 
   /// A broken origin is dropped, not the session.
   static QueueOrigin? _originFrom(Object? json) {
@@ -102,6 +113,7 @@ final class PlaybackSessionSnapshot {
       playbackTrackIds: playbackTrackIds.whereType<String>().toList(
         growable: false,
       ),
+      upNextIndexes: _indexesFrom(json['up_next_indexes']),
       currentIndex: currentIndex,
       positionMs: positionMs,
       wasPlaying: wasPlaying,
@@ -146,6 +158,7 @@ final class PlaybackSessionStore {
       snapshot.playbackTrackIds.length,
       Object.hashAll(snapshot.originalTrackIds),
       Object.hashAll(snapshot.playbackTrackIds),
+      Object.hashAll(snapshot.upNextIndexes),
     );
     final writes = <Future<Object?>>[];
     if (signature != _savedQueueSignature) {
@@ -168,7 +181,11 @@ final class PlaybackSessionStore {
     }
   }
 
-  static const _queueFields = ['original_track_ids', 'playback_track_ids'];
+  static const _queueFields = [
+    'original_track_ids',
+    'playback_track_ids',
+    'up_next_indexes',
+  ];
   static const _revisionField = 'queue_revision';
 
   PlaybackSessionSnapshot? load() {

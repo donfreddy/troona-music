@@ -13,8 +13,10 @@ import 'package:troona/core/theme/semantic/app_spacing.dart';
 import 'package:troona/core/theme/semantic/app_typography.dart';
 import 'package:troona/features/library/domain/entities/track.dart';
 import 'package:troona/features/player/domain/entities/queue.dart';
+import 'package:troona/features/player/domain/entities/queue_origin.dart';
 import 'package:troona/features/player/domain/entities/repeat_mode.dart';
 import 'package:troona/features/player/presentation/bloc/player/player_bloc.dart';
+import 'package:troona/shared/widgets/app_button.dart';
 import 'package:troona/shared/widgets/app_icon_button.dart';
 import 'package:troona/shared/widgets/artwork_image.dart';
 import 'package:troona/shared/widgets/glass_bottom_sheet.dart';
@@ -40,11 +42,15 @@ Future<void> showQueueSheet(BuildContext context) {
   );
 }
 
-/// History, current track and up next in one scroll view, opened on the
-/// current track: scroll up for what was played, down for what comes next.
+/// History, current track and what comes next in one scroll view, opened
+/// on the current track: scroll up for what was played, down for what
+/// comes next. What comes next is in two parts: Up next, the songs queued
+/// by hand (which Clear empties), then the rest of the album, playlist or
+/// songs the queue was started from.
 ///
-/// Only up next rows can be reordered or removed, so an edit never moves
-/// the current index. Shown in a [GlassBottomSheet] by [showQueueSheet].
+/// Only rows ahead can be reordered or removed, each within its part, so
+/// an edit never moves the current index. Shown in a [GlassBottomSheet] by
+/// [showQueueSheet].
 class QueueSheet extends StatefulWidget {
   const QueueSheet({super.key});
 
@@ -155,11 +161,27 @@ class _QueueSheetState extends State<QueueSheet> {
       _removal = _Removal(
         track,
         index,
+        byHand: queue.queuedByHand[index],
         lengthAfter: tracks.length - 1,
         edit: edit,
       );
     });
     _bloc.add(edit);
+  }
+
+  void _clearUpNext() {
+    final shown = _shown;
+    if (shown == null) return;
+    var queue = shown;
+    for (var i = shown.upNextEnd - 1; i >= shown.upNextStart; i--) {
+      queue = queue.removeAt(i);
+    }
+    _removalTimer?.cancel();
+    setState(() {
+      _shown = queue;
+      _removal = null;
+    });
+    _bloc.add(const UpNextCleared());
   }
 
   void _bumpSalt(String id) => _keySalt[id] = (_keySalt[id] ?? 0) + 1;
@@ -177,18 +199,26 @@ class _QueueSheetState extends State<QueueSheet> {
       return;
     }
     // The current track may have moved past the old slot since (auto
-    // advance, a tap): keep the track in up next.
-    final at = math.max(removal.index, queue.currentIndex + 1);
+    // advance, a tap): keep the track ahead, in the part it was in.
+    final at = removal.byHand
+        ? removal.index.clamp(queue.upNextStart, queue.upNextEnd)
+        : removal.index.clamp(queue.upNextEnd, queue.length);
     setState(() {
-      _shown = queue.insertAt(at, removal.track);
+      _shown = queue.insertAt(at, removal.track, byHand: removal.byHand);
       _removal = null;
     });
     _bloc.add(
-      TrackAddedToQueue(removal.track, index: at, undoing: removal.edit),
+      TrackAddedToQueue(
+        removal.track,
+        index: at,
+        byHand: removal.byHand,
+        undoing: removal.edit,
+      ),
     );
   }
 
-  void _jumpTo(int index) => _bloc.add(QueueIndexRequested(index));
+  void _jumpTo(int index, Track track) =>
+      _bloc.add(QueueIndexRequested(index, trackId: track.id));
 
   @override
   Widget build(BuildContext context) {
@@ -256,7 +286,10 @@ class _QueueSheetState extends State<QueueSheet> {
   Widget _buildList(Queue queue) {
     final tracks = queue.playbackTracks;
     final current = queue.currentIndex;
-    final upNextCount = math.max(0, tracks.length - current - 1);
+    final upNextStart = queue.upNextStart;
+    final upNextCount = queue.upNextEnd - upNextStart;
+    final contextStart = queue.upNextEnd;
+    final contextCount = math.max(0, tracks.length - contextStart);
 
     return CustomScrollView(
       controller: _scroll,
@@ -273,7 +306,7 @@ class _QueueSheetState extends State<QueueSheet> {
             (_, i) => _QueueRow(
               track: tracks[current - 1 - i],
               dimmed: true,
-              onTap: () => _jumpTo(current - 1 - i),
+              onTap: () => _jumpTo(current - 1 - i, tracks[current - 1 - i]),
             ),
             childCount: current,
           ),
@@ -289,49 +322,82 @@ class _QueueSheetState extends State<QueueSheet> {
             ],
           ),
         ),
-        _SectionHeader(switch ((upNextCount, queue.repeatMode)) {
-          (0, RepeatMode.one) => context.l10n.queueRepeatOne,
-          (0, RepeatMode.all) => context.l10n.queueRepeatAll,
-          (0, RepeatMode.off) => context.l10n.queueNothingNext,
-          _ => context.l10n.queueUpNext(upNextCount),
-        }),
-        SliverReorderableList(
-          itemExtent: AppSpacing.trackRowHeight,
-          itemCount: upNextCount,
-          onReorderItem: (from, to) =>
-              _move(current + 1 + from, current + 1 + to),
-          proxyDecorator: (child, _, _) => Material(
-            color: context.colors.bgTertiary,
-            elevation: 8,
-            child: child,
-          ),
-          itemBuilder: (context, i) {
-            final index = current + 1 + i;
-            final track = tracks[index];
-            final key = _rowKey(tracks, index);
-            return Dismissible(
-              key: key,
-              direction: DismissDirection.endToStart,
-              background: const _RemoveBackground(),
-              // Rows have a fixed extent, so a collapse would only show
-              // the background at full height before snapping away.
-              resizeDuration: null,
-              onDismissed: (_) => _remove(index, track),
-              child: _QueueRow(
-                track: track,
-                onTap: () => _jumpTo(index),
-                trailing: ReorderableDragStartListener(
-                  index: i,
-                  child: const _DragHandle(),
-                ),
+        if (upNextCount > 0) ...[
+          SliverToBoxAdapter(
+            child: _SectionHeaderBox(
+              context.l10n.queueUpNext(upNextCount),
+              action: AppButton.text(
+                context.l10n.queueClearUpNext,
+                size: AppButtonSize.small,
+                onPressed: _clearUpNext,
               ),
-            );
-          },
-        ),
+              actionHint: context.l10n.queueClearUpNextHint,
+            ),
+          ),
+          _editableRows(tracks, upNextStart, upNextCount),
+        ],
+        if (contextCount > 0) ...[
+          SliverToBoxAdapter(
+            child: ValueListenableBuilder<QueueOrigin?>(
+              valueListenable: _bloc.origin,
+              builder: (context, origin, _) => _SectionHeaderBox(
+                origin == null
+                    ? context.l10n.queueNext
+                    : context.l10n.queueNextFrom(origin.name),
+              ),
+            ),
+          ),
+          _editableRows(tracks, contextStart, contextCount),
+        ] else if (switch (queue.repeatMode) {
+              RepeatMode.one => context.l10n.queueRepeatOne,
+              RepeatMode.all => context.l10n.queueRepeatAll,
+              RepeatMode.off when upNextCount == 0 =>
+                context.l10n.queueNothingNext,
+              RepeatMode.off => null,
+            }
+            case final label?)
+          _SectionHeader(label),
         SliverToBoxAdapter(
           child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 96),
         ),
       ],
+    );
+  }
+
+  /// The [count] rows from [start]: one part of what comes next, its rows
+  /// reordered within it and removed with a swipe.
+  Widget _editableRows(List<Track> tracks, int start, int count) {
+    return SliverReorderableList(
+      itemExtent: AppSpacing.trackRowHeight,
+      itemCount: count,
+      onReorderItem: (from, to) => _move(start + from, start + to),
+      proxyDecorator: (child, _, _) => Material(
+        color: context.colors.bgTertiary,
+        elevation: 8,
+        child: child,
+      ),
+      itemBuilder: (context, i) {
+        final index = start + i;
+        final track = tracks[index];
+        final key = _rowKey(tracks, index);
+        return Dismissible(
+          key: key,
+          direction: DismissDirection.endToStart,
+          background: const _RemoveBackground(),
+          // Rows have a fixed extent, so a collapse would only show
+          // the background at full height before snapping away.
+          resizeDuration: null,
+          onDismissed: (_) => _remove(index, track),
+          child: _QueueRow(
+            track: track,
+            onTap: () => _jumpTo(index, track),
+            trailing: ReorderableDragStartListener(
+              index: i,
+              child: const _DragHandle(),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -351,6 +417,9 @@ final class _Removal {
   final Track track;
   final int index;
 
+  /// Whether it was in Up next: it goes back there.
+  final bool byHand;
+
   /// Queue length right after the removal.
   final int lengthAfter;
 
@@ -359,6 +428,7 @@ final class _Removal {
   const _Removal(
     this.track,
     this.index, {
+    required this.byHand,
     required this.lengthAfter,
     required this.edit,
   });
@@ -441,23 +511,57 @@ class _SectionHeader extends StatelessWidget {
 
 class _SectionHeaderBox extends StatelessWidget {
   final String label;
-  const _SectionHeaderBox(this.label);
+
+  /// A button at the end of the header (Up next's Clear), named for screen
+  /// readers by [actionHint].
+  final Widget? action;
+  final String? actionHint;
+
+  const _SectionHeaderBox(this.label, {this.action, this.actionHint});
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.xs,
+    final text = Text(
+      label.toUpperCase(),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTypography.textTheme.labelSmall?.copyWith(
+        color: context.colors.labelTertiary,
+        letterSpacing: 1.2,
       ),
-      child: Text(
-        label.toUpperCase(),
-        style: AppTypography.textTheme.labelSmall?.copyWith(
-          color: context.colors.labelTertiary,
-          letterSpacing: 1.2,
+    );
+    final action = this.action;
+    if (action == null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.xs,
         ),
+        child: text,
+      );
+    }
+    // The button's touch target is taller than the label: it takes the
+    // header's top padding rather than adding to it.
+    return Padding(
+      padding: const EdgeInsets.only(left: AppSpacing.lg, right: AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: text,
+            ),
+          ),
+          Semantics(
+            label: actionHint,
+            excludeSemantics: actionHint != null,
+            button: true,
+            child: action,
+          ),
+        ],
       ),
     );
   }

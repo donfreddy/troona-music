@@ -80,14 +80,18 @@ class PlayerRepositoryImpl implements PlayerRepository {
   }) => _port.setQueue(tracks, startIndex: startIndex, shuffle: shuffle);
 
   @override
-  Future<Either<Failure, Unit>> addToQueue(Track track, {int? index}) =>
-      _port.addToQueue(track, index: index);
+  Future<Either<Failure, Unit>> addToQueue(
+    Track track, {
+    int? index,
+    bool byHand = true,
+  }) => _port.addToQueue(track, index: index, byHand: byHand);
 
   @override
   Future<Either<Failure, Unit>> addAllToQueue(
     List<Track> tracks, {
     int? index,
-  }) => _port.addAllToQueue(tracks, index: index);
+    bool byHand = true,
+  }) => _port.addAllToQueue(tracks, index: index, byHand: byHand);
 
   @override
   Future<Either<Failure, Unit>> removeFromQueue(int index) =>

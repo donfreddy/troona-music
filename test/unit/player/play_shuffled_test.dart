@@ -116,9 +116,16 @@ void main() {
     test('kept, a song of the source shuffling is a jump within it', () async {
       await shuffledSource();
       final loads = port.setQueueCalls;
+      // Any song but the one the shuffle started on, drawn at random.
+      final playing = port.queue!.currentTrack!.id;
+      final other = tracks.indexWhere((t) => t.id != playing);
 
       bloc.add(
-        PlayTrackRequested(tracks[5], contextQueue: tracks, contextIndex: 5),
+        PlayTrackRequested(
+          tracks[other],
+          contextQueue: tracks,
+          contextIndex: other,
+        ),
       );
       await pumpEventQueue();
 

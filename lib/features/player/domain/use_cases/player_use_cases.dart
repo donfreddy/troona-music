@@ -100,10 +100,14 @@ class AddToQueueParams {
 
   /// Playback index to insert at; null appends.
   final int? index;
-  AddToQueueParams({required Track track, this.index}) : tracks = [track];
+
+  /// Queued by hand (Up next), else into the context (a removal undone).
+  final bool byHand;
+  AddToQueueParams({required Track track, this.index, this.byHand = true})
+    : tracks = [track];
 
   /// Several songs in one edit, all or none.
-  const AddToQueueParams.all(this.tracks, {this.index});
+  const AddToQueueParams.all(this.tracks, {this.index, this.byHand = true});
 }
 
 @lazySingleton
@@ -112,8 +116,16 @@ class AddToQueueUseCase {
   const AddToQueueUseCase(this._repo);
   Future<Either<Failure, Unit>> call(AddToQueueParams params) =>
       params.tracks.length == 1
-      ? _repo.addToQueue(params.tracks.single, index: params.index)
-      : _repo.addAllToQueue(params.tracks, index: params.index);
+      ? _repo.addToQueue(
+          params.tracks.single,
+          index: params.index,
+          byHand: params.byHand,
+        )
+      : _repo.addAllToQueue(
+          params.tracks,
+          index: params.index,
+          byHand: params.byHand,
+        );
 }
 
 class RemoveFromQueueParams {
