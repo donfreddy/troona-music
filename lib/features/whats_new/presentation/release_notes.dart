@@ -30,6 +30,23 @@ final class Release {
 /// add its entry here (strings in the l10n sources): "What's new" then opens
 /// once after the update. A version without an entry updates silently.
 List<Release> releaseNotes(AppLocalizations l10n) => [
+  Release('2.1.0', date: DateTime(2026, 12, 24), [
+    ReleaseNote(
+      ReleaseNoteKind.improved,
+      l10n.whatsNew210UpNextTitle,
+      l10n.whatsNew210UpNextBody,
+    ),
+    ReleaseNote(
+      ReleaseNoteKind.added,
+      l10n.whatsNew210WidgetTitle,
+      l10n.whatsNew210WidgetBody,
+    ),
+    ReleaseNote(
+      ReleaseNoteKind.added,
+      l10n.whatsNew210LevelTitle,
+      l10n.whatsNew210LevelBody,
+    ),
+  ]),
   Release('2.0.0', date: DateTime(2026, 11, 26), [
     ReleaseNote(
       ReleaseNoteKind.added,

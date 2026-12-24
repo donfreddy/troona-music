@@ -73,11 +73,14 @@ Status reflects what is actually implemented and tested today, not a wishlist. S
 - Smooth transitions: fade-in on play, fade-out before pause, a short crossfade around skips; auto-advance stays gapless
 - Crossfade between songs (3 to 12 s, off by default), never between the songs of an album kept whole
 - Smart transitions (Android): each song's silences and fade-out are found from its audio, on the phone, so the next song starts where the music really ends
+- Even out volume (Android, off by default): each song's loudness is measured on the phone (BS.1770), the loud ones turned down to the same level; an album played in order keeps its own dynamics
 - Sleep timer with a real 30 s fade-out (your volume setting is never touched) and an "end of song" mode
 - Equalizer (Android): the phone's own bands drawn as one curve you shape with a finger, nine presets, your own named profiles, Volume +, a hold-to-compare button and an anti-clip trim; it survives backups
 - Shuffle (Fisher–Yates) and repeat (off / one / all); a new list keeps shuffle on, or plays in order if you prefer
 - Swipe a song to play it next or add it to the queue; swipe the mini player to change song, hold it to like
-- Queue sheet: history, now playing and up next in one list, tap to jump, drag to reorder, swipe to remove with a 4 s undo
+- Up next apart from the album playing: songs you queue stay ahead of a new album or playlist, shuffle and repeat leave them alone
+- Queue sheet: history, now playing, Up next (with Clear) and the rest of the album, tap to jump, drag to reorder, swipe to remove with a 4 s undo
+- Home screen widget (Android): the song playing with its cover, play, pause and skip; a tap opens Now Playing
 - Likes, persisted across sessions as a real playlist
 - Open with (Android): an audio file touched in another app plays in Troona as the song of your library, found by its MediaStore id or its file name and size
 - Synced lyrics in Now Playing: the line sung lit and followed, a tap on a line seeks there, a per-song timing correction, plain lyrics when that is all there is, the screen kept on while they play (or not, your choice). Import a `.lrc` file, or turn on the lyrics search (below)
@@ -115,7 +118,7 @@ Status reflects what is actually implemented and tested today, not a wishlist. S
 
 ### ⚙️ Settings & maintenance
 - Settings in pages (Audio, Library, Online extras, Appearance, Backup & restore, Storage, About), each row saying what it holds or how it stands, every switch saying what it does
-- Audio: the equalizer, crossfade and smart transitions, keep shuffle, screen on with lyrics, duck on notification, pause on call, resume after call
+- Audio: the equalizer, crossfade and smart transitions, even out volume, keep shuffle, screen on with lyrics, duck on notification, pause on call, resume after call
 - Library: what the library holds, folders and shortest song, pause listening history, rescan
 - Appearance: accent colour, black background, glass quality, haptics, language
 - Storage: clear cached covers / clear cached online info, each showing the size reclaimed, then the resets
