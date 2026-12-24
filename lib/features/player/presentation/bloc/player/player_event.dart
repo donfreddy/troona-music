@@ -82,16 +82,16 @@ final class RestorePlaybackSessionRequested extends PlayerEvent {
 // ── Queue management ──────────────────────────────────────────────────────────
 
 /// Plays the track at [index] of the current queue, keeping the queue
-/// (order and shuffle) as it is. Used by carousel swipes.
+/// (order and shuffle) as it is, Up next right after it
+/// ([Queue.playingAt]). Used by carousel swipes and the queue sheet.
 final class QueueIndexRequested extends PlayerEvent {
   final int index;
-  const QueueIndexRequested(this.index);
-}
 
-/// Restores the queue the last [QueueReplaced] notice was about, at the
-/// song and position it was left.
-final class QueueReplaceUndone extends PlayerEvent {
-  const QueueReplaceUndone();
+  /// Id of the track expected at [index]: when set, a jump whose track has
+  /// moved meanwhile is dropped.
+  final String? trackId;
+
+  const QueueIndexRequested(this.index, {this.trackId});
 }
 
 final class QueueSetRequested extends PlayerEvent {
@@ -131,8 +131,13 @@ final class TracksQueued extends QueueEditEvent {
 final class TrackAddedToQueue extends QueueEditEvent {
   final Track track;
 
-  /// Playback index to insert at (e.g. undoing a removal); null appends.
+  /// Playback index to insert at (e.g. undoing a removal); null puts it
+  /// at the end of Up next.
   final int? index;
+
+  /// Queued by hand (Up next), else into the context: a context song
+  /// removed then put back.
+  final bool byHand;
 
   /// The removal this insert undoes: skipped if that removal did not
   /// happen (rejected by the player, or skipped as stale), which would
@@ -147,6 +152,7 @@ final class TrackAddedToQueue extends QueueEditEvent {
   const TrackAddedToQueue(
     this.track, {
     this.index,
+    this.byHand = true,
     this.undoing,
     this.onQueued,
   });
@@ -176,6 +182,18 @@ final class QueueItemMoved extends QueueEditEvent {
     required this.newIndex,
     this.trackId,
   });
+}
+
+/// Takes every song out of Up next; the rest of the context stays.
+final class UpNextCleared extends QueueEditEvent {
+  const UpNextCleared();
+}
+
+/// Takes out the songs queued by hand that were played or skipped
+/// ([Queue.spentByHand]): they leave Up next once heard, and repeat never
+/// brings them back. Sent by the bloc itself as the player moves on.
+final class _SpentUpNextDropped extends QueueEditEvent {
+  const _SpentUpNextDropped();
 }
 
 // ── Incoming streams (internal, never sent by the UI) ────────────────────────

@@ -28,21 +28,9 @@ void main() {
     return context;
   }
 
-  testWidgets('a replaced queue offers to undo', (tester) async {
-    final context = await pump(tester);
-    var undone = 0;
-    showPlayerNotice(context, const QueueReplaced(), onUndo: () => undone++);
-    await tester.pump(const Duration(milliseconds: 500));
-
-    expect(find.text("File d'attente remplacée"), findsOneWidget);
-    await tester.tap(find.text('Annuler'));
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(undone, 1);
-  });
-
   testWidgets('an unplayable song has no action', (tester) async {
     final context = await pump(tester);
-    showPlayerNotice(context, const TrackUnplayable('Intro'), onUndo: () {});
+    showPlayerNotice(context, const TrackUnplayable('Intro'));
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.textContaining('Intro'), findsOneWidget);

@@ -17,12 +17,6 @@ final class TrackUnplayable extends PlayerNotice {
   List<Object?> get props => [title];
 }
 
-/// A new album or playlist replaced a queue that still held songs queued
-/// by hand. [QueueReplaceUndone] brings it back.
-final class QueueReplaced extends PlayerNotice {
-  const QueueReplaced();
-}
-
 /// [count] songs joined the queue by hand in one action (Play next, Add to
 /// queue). The mini player acknowledges them; the action that queued them
 /// already says so in a toast.

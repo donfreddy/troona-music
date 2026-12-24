@@ -8,6 +8,10 @@ All notable changes to Troona are documented here. The format follows [Keep a Ch
 
 - A home screen widget, on Android: the song playing, with play, pause and skip.
 
+### Changed
+
+- Songs added to the queue stay ahead of a new album or playlist, and shuffle and repeat leave them alone.
+
 ## [2.0.0] - 2026-11-26
 
 ### Added

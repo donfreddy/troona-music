@@ -198,7 +198,7 @@ class _FullPlayerPageState extends State<FullPlayerPage>
     // kept as is (rebuilding it would reshuffle in shuffle mode).
     if (state is PlayerActive &&
         listEquals(state.queue.playbackTracks, _stageQueue)) {
-      bloc.add(QueueIndexRequested(index));
+      bloc.add(QueueIndexRequested(index, trackId: _stageQueue[index].id));
       return;
     }
     _requestedStageIndex = index;

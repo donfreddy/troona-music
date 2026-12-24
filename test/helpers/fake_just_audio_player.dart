@@ -32,6 +32,17 @@ final class FakeJustAudioPlayer implements AudioPlayer {
     if (held != null) await held.future;
   }
 
+  /// Range removals, as `start-end`.
+  final rangeRemovals = <String>[];
+
+  @override
+  Future<void> removeAudioSourceRange(int start, int end) async {
+    rangeRemovals.add('$start-$end');
+    final held = editGate;
+    editGate = null;
+    if (held != null) await held.future;
+  }
+
   /// Batch inserts, as `index:ids` (`end:ids` for an append).
   final batches = <String>[];
 

@@ -152,7 +152,14 @@ void main() {
       const removal = TrackRemovedFromQueue(index: 2, trackId: 'x');
       bloc
         ..add(removal)
-        ..add(TrackAddedToQueue(tracks[2], index: 2, undoing: removal));
+        ..add(
+          TrackAddedToQueue(
+            tracks[2],
+            index: 2,
+            byHand: false,
+            undoing: removal,
+          ),
+        );
       await pumpEventQueue();
 
       expect(ids(), ['v', 'w', 'x', 'y', 'z']);
@@ -162,7 +169,14 @@ void main() {
       const removal = TrackRemovedFromQueue(index: 2, trackId: 'x');
       bloc
         ..add(removal)
-        ..add(TrackAddedToQueue(tracks[2], index: 2, undoing: removal));
+        ..add(
+          TrackAddedToQueue(
+            tracks[2],
+            index: 2,
+            byHand: false,
+            undoing: removal,
+          ),
+        );
       await pumpEventQueue();
 
       expect(ids(), ['v', 'w', 'x', 'y', 'z']);

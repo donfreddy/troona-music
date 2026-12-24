@@ -307,6 +307,88 @@ void main() {
     });
   });
 
+  group('up next', () {
+    final x = testTrack('x', durationMs: 180000);
+    List<String> ids() => [
+      for (final t in adapter.currentQueue!.playbackTracks) t.id,
+    ];
+
+    test('a jump past it, from any caller, takes it along', () async {
+      await setUpAdapter(queue: [a, b, c], start: 0);
+      await adapter.addAllToQueue([x], index: 1); // a x b c
+      await adapter.skipToIndex(3);
+      await pumpEventQueue();
+      expect(player.loads.last, ['a', 'b', 'c', 'x']);
+      expect(player.loadStarts.last.$1, 2);
+      expect(adapter.currentQueue!.currentTrack, c);
+      expect([for (final t in adapter.currentQueue!.upNext) t.id], ['x']);
+    });
+
+    test('a jump into it is a plain seek', () async {
+      await setUpAdapter(queue: [a, b, c], start: 0);
+      await adapter.addAllToQueue([x], index: 1);
+      final loads = player.loads.length;
+      await adapter.skipToIndex(1);
+      await pumpEventQueue();
+      expect(player.loads, hasLength(loads));
+      expect(player.seeks.last, (Duration.zero, 1));
+    });
+
+    test('Previous, from any caller, keeps it coming next', () async {
+      await setUpAdapter(queue: [a, b, c], start: 1);
+      await adapter.addAllToQueue([x], index: 2); // a b x c
+      await adapter.skipToPrevious();
+      await pumpEventQueue();
+      expect(player.loads.last, ['a', 'x', 'b', 'c']);
+      expect(player.loadStarts.last.$1, 0);
+      expect(ids(), ['a', 'x', 'b', 'c']);
+    });
+
+    test('Previous from its first song is the engine\'s own', () async {
+      await setUpAdapter(queue: [a, b, c], start: 1);
+      await adapter.addAllToQueue([x], index: 2); // a b x c
+      player.indexValue = 2;
+      player.index.add(2);
+      final loads = player.loads.length;
+      await adapter.skipToPrevious();
+      await pumpEventQueue();
+      expect(player.loads, hasLength(loads));
+    });
+
+    test('Previous passes over a song queued by hand already played', () async {
+      await setUpAdapter(queue: [a, b, c], start: 0);
+      await adapter.addAllToQueue([x, d], index: 1); // a x d b c
+      // The engine moved on to d: x is spent, not yet taken out.
+      player.indexValue = 2;
+      player.index.add(2);
+      await adapter.skipToPrevious();
+      await pumpEventQueue();
+      expect(player.loads.last, ['a', 'd', 'b', 'c']);
+      expect(player.loadStarts.last.$1, 0);
+    });
+
+    test('moved along while paused, it stays paused', () async {
+      await setUpAdapter(queue: [a, b, c], start: 1);
+      await adapter.addAllToQueue([x], index: 2);
+      await adapter.pause(fade: Duration.zero);
+      await pumpEventQueue();
+      expect(player.playing, isFalse);
+      await adapter.skipToPrevious();
+      await pumpEventQueue();
+      expect(player.loads.last, ['a', 'x', 'b', 'c']);
+      expect(player.playing, isFalse);
+    });
+
+    test('cleared in one call to the player', () async {
+      await setUpAdapter(queue: [a, b, c], start: 0);
+      await adapter.addAllToQueue([x, d], index: 1); // a x d b c
+      await adapter.removeRangeFromQueue(1, 3);
+      expect(player.rangeRemovals, ['1-3']);
+      expect(ids(), ['a', 'b', 'c']);
+      expect(adapter.currentQueue!.upNext, isEmpty);
+    });
+  });
+
   group('a removal rejected by the player', () {
     late Completer<void> removal;
     late Future<void> removed;

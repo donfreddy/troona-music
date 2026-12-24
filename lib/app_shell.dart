@@ -143,11 +143,7 @@ class _AppShellState extends State<AppShell> {
       final player = context.read<PlayerBloc>();
       _noticesSub = player.notices.listen((notice) {
         if (!mounted) return;
-        showPlayerNotice(
-          context,
-          notice,
-          onUndo: () => player.add(const QueueReplaceUndone()),
-        );
+        showPlayerNotice(context, notice);
       });
     });
     // After the router is known (an earlier callback): Now Playing is
