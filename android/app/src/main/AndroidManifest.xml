@@ -90,6 +90,25 @@
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
         </receiver>
+
+        <!-- The home screen widget (NowPlayingWidget.kt). -->
+        <receiver android:name=".NowPlayingWidget"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/now_playing_widget_info" />
+        </receiver>
+        <!-- What plays, from the app's own Dart (troona_widget): not exported. -->
+        <receiver android:name=".NowPlayingPublishReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.donfreddy.troona.widget.PUBLISH" />
+            </intent-filter>
+        </receiver>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Le titre en cours, avec lecture, pause et saut</string>
+    <string name="widget_idle">Rien en lecture</string>
+    <string name="widget_unknown_artist">Artiste inconnu</string>
+    <string name="widget_play">Lecture</string>
+    <string name="widget_pause">Pause</string>
+    <string name="widget_next">Suivant</string>
+    <string name="widget_previous">Précédent</string>
+    <string name="widget_open">Ouvrir la lecture en cours</string>
+</resources>
