@@ -3398,6 +3398,42 @@ abstract class AppLocalizations {
   /// **'No more grey silhouettes or photos of namesakes, and Search shows the downloaded photos.'**
   String get whatsNew170PhotosBody;
 
+  /// No description provided for @whatsNew210UpNextTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Up next, apart'**
+  String get whatsNew210UpNextTitle;
+
+  /// No description provided for @whatsNew210UpNextBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Songs you queue stay ahead of a new album or playlist, and shuffle and repeat leave them alone. The queue shows them apart from the album, with Clear.'**
+  String get whatsNew210UpNextBody;
+
+  /// No description provided for @whatsNew210WidgetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Home screen widget'**
+  String get whatsNew210WidgetTitle;
+
+  /// No description provided for @whatsNew210WidgetBody.
+  ///
+  /// In en, this message translates to:
+  /// **'On Android, the song playing on your home screen, with play, pause and skip. A tap opens Now Playing.'**
+  String get whatsNew210WidgetBody;
+
+  /// No description provided for @whatsNew210LevelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Even out volume'**
+  String get whatsNew210LevelTitle;
+
+  /// No description provided for @whatsNew210LevelBody.
+  ///
+  /// In en, this message translates to:
+  /// **'On Android, the loudest songs are turned down so every song plays at the same level, and an album keeps its own dynamics. Off by default, in Settings > Audio.'**
+  String get whatsNew210LevelBody;
+
   /// No description provided for @whatsNew200CrossfadeTitle.
   ///
   /// In en, this message translates to:

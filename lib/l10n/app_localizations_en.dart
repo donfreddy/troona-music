@@ -2054,6 +2054,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'No more grey silhouettes or photos of namesakes, and Search shows the downloaded photos.';
 
   @override
+  String get whatsNew210UpNextTitle => 'Up next, apart';
+
+  @override
+  String get whatsNew210UpNextBody =>
+      'Songs you queue stay ahead of a new album or playlist, and shuffle and repeat leave them alone. The queue shows them apart from the album, with Clear.';
+
+  @override
+  String get whatsNew210WidgetTitle => 'Home screen widget';
+
+  @override
+  String get whatsNew210WidgetBody =>
+      'On Android, the song playing on your home screen, with play, pause and skip. A tap opens Now Playing.';
+
+  @override
+  String get whatsNew210LevelTitle => 'Even out volume';
+
+  @override
+  String get whatsNew210LevelBody =>
+      'On Android, the loudest songs are turned down so every song plays at the same level, and an album keeps its own dynamics. Off by default, in Settings > Audio.';
+
+  @override
   String get whatsNew200CrossfadeTitle => 'Crossfade';
 
   @override

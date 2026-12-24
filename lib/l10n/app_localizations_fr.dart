@@ -2073,6 +2073,27 @@ class AppLocalizationsFr extends AppLocalizations {
       'Plus de silhouettes grises ni de photos d\'homonymes, et la recherche affiche les photos téléchargées.';
 
   @override
+  String get whatsNew210UpNextTitle => 'La file d\'attente à part';
+
+  @override
+  String get whatsNew210UpNextBody =>
+      'Les titres que vous ajoutez à la file restent devant un nouvel album ou une nouvelle playlist, et la lecture aléatoire comme la répétition les laissent en place. La file les montre à part de l\'album, avec Effacer.';
+
+  @override
+  String get whatsNew210WidgetTitle => 'Widget d\'écran d\'accueil';
+
+  @override
+  String get whatsNew210WidgetBody =>
+      'Sur Android, le titre en cours sur votre écran d\'accueil, avec lecture, pause et titre suivant. Un appui ouvre l\'écran En lecture.';
+
+  @override
+  String get whatsNew210LevelTitle => 'Uniformiser le volume';
+
+  @override
+  String get whatsNew210LevelBody =>
+      'Sur Android, les titres les plus forts sont baissés pour que tous sonnent au même niveau, et un album garde ses nuances. Désactivé par défaut, dans Réglages > Audio.';
+
+  @override
   String get whatsNew200CrossfadeTitle => 'Fondu enchaîné';
 
   @override

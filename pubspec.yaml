@@ -1,7 +1,7 @@
 name: troona
 description: "A premium offline music player with a glassmorphism design."
 publish_to: "none"
-version: 2.0.0+12
+version: 2.1.0+13
 
 environment:
   sdk: ^3.10.8

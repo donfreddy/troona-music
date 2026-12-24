@@ -4,6 +4,8 @@ All notable changes to Troona are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-24
+
 ### Added
 
 - A home screen widget, on Android: the song playing, with play, pause and skip.
@@ -287,7 +289,8 @@ First public release. Troona plays the music stored on your phone: no account, n
 - Reads audio files only. Network access is used by the online extras alone.
 - App backup is off.
 
-[Unreleased]: https://github.com/donfreddy/troona-music/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/donfreddy/troona-music/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/donfreddy/troona-music/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/donfreddy/troona-music/compare/v1.9.0...v2.0.0
 [1.9.0]: https://github.com/donfreddy/troona-music/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/donfreddy/troona-music/compare/v1.7.0...v1.8.0
