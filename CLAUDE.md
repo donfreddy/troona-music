@@ -29,20 +29,21 @@ The files the last two write (`*.g.dart`, `app_localizations*.dart`) are committ
 
 ## Where things are
 
-| What                                                          | Where                                                       |
-|---------------------------------------------------------------|-------------------------------------------------------------|
-| A feature: `domain/`, `data/`, `presentation/`                | `lib/features/<name>/`                                      |
-| What runs with no page: scan, play history, song analysis     | `lib/services/`                                             |
-| The tabs' shell, and what starts with it                      | `lib/app_shell.dart`                                        |
-| Dependencies                                                  | `lib/core/di/injection.dart`                                |
-| Routes                                                        | `lib/core/router/app_router.dart`                           |
-| Colours, spacing, icons, glass                                | `lib/core/theme/`                                           |
-| Shared widgets                                                | `lib/shared/widgets/`                                       |
-| Texts                                                         | `lib/l10n/app_en.arb`, `lib/l10n/app_fr.arb`                |
-| Android: channels, song analysis, home screen widget          | `android/app/src/main/kotlin/com/donfreddy/troona/`         |
-| The plugin that feeds the home screen widget                  | `packages/troona_widget/`                                   |
-| The patched scanning plugin                                   | `third_party/on_audio_query_plus_android/`                  |
-| Test doubles, the Isar host library, Roboto                   | `test/helpers/`                                             |
+| What                                                      | Where                                                         |
+|-----------------------------------------------------------|---------------------------------------------------------------|
+| A feature: `domain/`, `data/`, `presentation/`            | `lib/features/<name>/`                                        |
+| What runs with no page: scan, play history, song analysis | `lib/services/`                                               |
+| The tabs' shell, and what starts with it                  | `lib/app_shell.dart`                                          |
+| Dependencies                                              | `lib/core/di/injection.dart`                                  |
+| Routes                                                    | `lib/core/router/app_router.dart`                             |
+| Colours, spacing, icons, glass                            | `lib/core/theme/`                                             |
+| Shared widgets                                            | `lib/shared/widgets/`                                         |
+| Texts                                                     | `lib/l10n/app_en.arb`, `lib/l10n/app_fr.arb`                  |
+| Android: channels, song analysis, home screen widget      | `android/app/src/main/kotlin/com/donfreddy/troona/`           |
+| The plugin that feeds the home screen widget              | `packages/troona_widget/`                                     |
+| The patched scanning plugin                               | `third_party/on_audio_query_plus_android/`                    |
+| Test doubles, the Isar host library, Roboto               | `test/helpers/`                                               |
+| Known faults and ideas                                    | `BACKLOG.md`: take a line out with the change that settles it |
 
 ## Rules
 

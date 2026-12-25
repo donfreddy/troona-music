@@ -6,7 +6,7 @@ Thanks for considering a contribution. This document covers the local setup, the
 
 - **Bug reports**: see [Reporting a bug](#reporting-a-bug) below.
 - **Translations**: add or improve a locale, see [Translations](#translations).
-- **Code**: fixes and well-scoped features. For anything beyond a small fix, open an issue first describing the change, so the approach can be agreed on before you invest time in an implementation that might not fit the architecture.
+- **Code**: fixes and well-scoped features. [`BACKLOG.md`](BACKLOG.md) lists known faults to pick from. For anything beyond a small fix, open an issue first describing the change, so the approach can be agreed on before you invest time in an implementation that might not fit the architecture.
 
 Troona is a product with a strong design and architecture point of view (see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)). A PR that works but breaks a layering rule or the glass performance budget will be asked to change before merge, not merged with a follow-up TODO.
 

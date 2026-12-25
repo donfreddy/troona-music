@@ -94,7 +94,7 @@ https://github.com/user-attachments/assets/f2fe1340-86ac-49a2-a819-0ad3e520c172
 - [ ] Languages beyond English and French
 - [ ] Lyrics read from the audio files' own tags
 
-Ideas and bug reports go to [Issues](https://github.com/donfreddy/troona-music/issues).
+Known faults and smaller ideas are in [`BACKLOG.md`](BACKLOG.md). Yours go to [Issues](https://github.com/donfreddy/troona-music/issues).
 
 ## Tech stack
 
