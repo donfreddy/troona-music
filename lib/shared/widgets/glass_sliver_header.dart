@@ -87,7 +87,9 @@ class GlassSliverHeader extends StatelessWidget {
   });
 
   /// iOS large title: [title] big at the top of the page, which slides
-  /// under the bar and comes back in it, small.
+  /// under the bar and comes back in it, small. [column] starts it where
+  /// the page's rows do, when they keep to
+  /// [AppLayoutContext.columnPadding]; the bar stays edge to edge.
   GlassSliverHeader.largeTitle({
     super.key,
     required String this.title,
@@ -95,7 +97,8 @@ class GlassSliverHeader extends StatelessWidget {
     this.actions = const [],
     this.pinnedBottom,
     this.pinnedBottomHeight = 0,
-  }) : expanded = _LargeTitle(title),
+    bool column = false,
+  }) : expanded = _LargeTitle(title, column: column),
        expandedHeight = largeTitleHeight,
        expandedTextHeight = _LargeTitle.lineHeight,
        background = null,
@@ -919,8 +922,9 @@ class _NavRow extends StatelessWidget {
 
 class _LargeTitle extends StatelessWidget {
   final String title;
+  final bool column;
 
-  const _LargeTitle(this.title);
+  const _LargeTitle(this.title, {required this.column});
 
   /// Line height of the large title (34 x 1.21) at the default font size.
   static const double lineHeight = 41;
@@ -930,12 +934,14 @@ class _LargeTitle extends StatelessWidget {
     return Align(
       alignment: Alignment.bottomLeft,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.sm,
-        ),
+        padding:
+            (column ? context.columnPadding : EdgeInsets.zero) +
+            const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.sm,
+            ),
         // A long title in a large font shrinks to the line instead of
         // being cut: it stays whole, as large as the line allows.
         child: FittedBox(

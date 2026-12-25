@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:troona/core/di/injection.dart';
 import 'package:troona/core/extensions/context_ext.dart';
+import 'package:troona/core/layout/app_layout.dart';
 import 'package:troona/core/theme/semantic/app_colors.dart';
 import 'package:troona/core/theme/semantic/app_icons.dart';
 import 'package:troona/core/theme/semantic/app_spacing.dart';
@@ -236,12 +237,14 @@ class _FormState extends State<_Form> {
         onPressed: _valid && !saving ? _save : null,
       ),
       child: ListView(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.xl + MediaQuery.paddingOf(context).bottom,
-        ),
+        padding:
+            context.columnPadding +
+            EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.xl + MediaQuery.paddingOf(context).bottom,
+            ),
         children: [
           _CoverField(
             path: _cover ?? _file.coverPath,

@@ -66,105 +66,110 @@ class _SettingsPageState extends State<SettingsPage> {
           GlassSliverHeader.largeTitle(
             leading: const AppBackButton(),
             title: l10n.settingsTitle,
+            column: true,
           ),
-          SliverList.list(
-            children: [
-              SettingsSection(
-                title: l10n.settingsPlayback,
-                children: [
-                  SettingsTile.navigation(
-                    icon: AppIcons.settingsAudio,
-                    iconColor: SettingsHue.audio,
-                    title: l10n.settingsAudio,
-                    subtitle: l10n.settingsAudioSummary,
-                    onTap: () => context.pushNamed(AppRoute.settingsAudio),
-                  ),
-                ],
-              ),
-              SettingsSection(
-                title: l10n.settingsLibrary,
-                children: [
-                  SettingsTile.navigation(
-                    icon: AppIcons.library,
-                    iconColor: SettingsHue.library,
-                    title: l10n.settingsLibrary,
-                    // A paused history is easy to forget: the row says so.
-                    subtitle: settings?.historyPaused ?? false
-                        ? l10n.settingsLibrarySummaryPaused
-                        : l10n.settingsLibrarySummary,
-                    onTap: () => context.pushNamed(AppRoute.settingsLibrary),
-                  ),
-                  SettingsTile.navigation(
-                    icon: AppIcons.settingsOnline,
-                    iconColor: SettingsHue.online,
-                    title: l10n.settingsOnline,
-                    subtitle: settings == null
-                        ? null
-                        : onlineSummary(l10n, settings),
-                    onTap: () => context.pushNamed(AppRoute.settingsOnline),
-                  ),
-                ],
-              ),
-              SettingsSection(
-                title: l10n.settingsApp,
-                children: [
-                  SettingsTile.navigation(
-                    icon: AppIcons.settingsAppearance,
-                    iconColor: SettingsHue.appearance,
-                    title: l10n.settingsAppearance,
-                    subtitle: l10n.settingsAppearanceSummary,
-                    onTap: () => context.pushNamed(AppRoute.settingsAppearance),
-                  ),
-                  SettingsTile.navigation(
-                    icon: AppIcons.backup,
-                    iconColor: SettingsHue.backup,
-                    title: l10n.backupTitle,
-                    subtitle: !backup.folderRead
-                        ? null
-                        : switch ((
-                            backup.folder,
-                            // Another build's automatic backups are not
-                            // this one's.
-                            backup.backups.where((b) => b.mine).firstOrNull,
-                          )) {
-                            (BackupFolderLost(:final name), _) =>
-                              l10n.backupFolderLost(name),
-                            (_, final last?) => l10n.backupSettingsLast(
-                              backupDate(context, last.createdAt),
+          SliverPadding(
+            padding: context.columnPadding,
+            sliver: SliverList.list(
+              children: [
+                SettingsSection(
+                  title: l10n.settingsPlayback,
+                  children: [
+                    SettingsTile.navigation(
+                      icon: AppIcons.settingsAudio,
+                      iconColor: SettingsHue.audio,
+                      title: l10n.settingsAudio,
+                      subtitle: l10n.settingsAudioSummary,
+                      onTap: () => context.pushNamed(AppRoute.settingsAudio),
+                    ),
+                  ],
+                ),
+                SettingsSection(
+                  title: l10n.settingsLibrary,
+                  children: [
+                    SettingsTile.navigation(
+                      icon: AppIcons.library,
+                      iconColor: SettingsHue.library,
+                      title: l10n.settingsLibrary,
+                      // A paused history is easy to forget: the row says so.
+                      subtitle: settings?.historyPaused ?? false
+                          ? l10n.settingsLibrarySummaryPaused
+                          : l10n.settingsLibrarySummary,
+                      onTap: () => context.pushNamed(AppRoute.settingsLibrary),
+                    ),
+                    SettingsTile.navigation(
+                      icon: AppIcons.settingsOnline,
+                      iconColor: SettingsHue.online,
+                      title: l10n.settingsOnline,
+                      subtitle: settings == null
+                          ? null
+                          : onlineSummary(l10n, settings),
+                      onTap: () => context.pushNamed(AppRoute.settingsOnline),
+                    ),
+                  ],
+                ),
+                SettingsSection(
+                  title: l10n.settingsApp,
+                  children: [
+                    SettingsTile.navigation(
+                      icon: AppIcons.settingsAppearance,
+                      iconColor: SettingsHue.appearance,
+                      title: l10n.settingsAppearance,
+                      subtitle: l10n.settingsAppearanceSummary,
+                      onTap: () =>
+                          context.pushNamed(AppRoute.settingsAppearance),
+                    ),
+                    SettingsTile.navigation(
+                      icon: AppIcons.backup,
+                      iconColor: SettingsHue.backup,
+                      title: l10n.backupTitle,
+                      subtitle: !backup.folderRead
+                          ? null
+                          : switch ((
+                              backup.folder,
+                              // Another build's automatic backups are not
+                              // this one's.
+                              backup.backups.where((b) => b.mine).firstOrNull,
+                            )) {
+                              (BackupFolderLost(:final name), _) =>
+                                l10n.backupFolderLost(name),
+                              (_, final last?) => l10n.backupSettingsLast(
+                                backupDate(context, last.createdAt),
+                              ),
+                              _ => l10n.backupSettingsNone,
+                            },
+                      onTap: () => context.pushNamed(AppRoute.backup),
+                    ),
+                    SettingsTile.navigation(
+                      icon: AppIcons.settingsStorage,
+                      iconColor: SettingsHue.storage,
+                      title: l10n.settingsStorage,
+                      subtitle: sizes == null
+                          ? l10n.settingsStorageSummaryPending
+                          : l10n.settingsStorageSummary(
+                              megabytes(
+                                l10n,
+                                sizes.coverBytes + sizes.onlineInfoBytes,
+                              ),
                             ),
-                            _ => l10n.backupSettingsNone,
-                          },
-                    onTap: () => context.pushNamed(AppRoute.backup),
-                  ),
-                  SettingsTile.navigation(
-                    icon: AppIcons.settingsStorage,
-                    iconColor: SettingsHue.storage,
-                    title: l10n.settingsStorage,
-                    subtitle: sizes == null
-                        ? l10n.settingsStorageSummaryPending
-                        : l10n.settingsStorageSummary(
-                            megabytes(
-                              l10n,
-                              sizes.coverBytes + sizes.onlineInfoBytes,
-                            ),
-                          ),
-                    onTap: () => context.pushNamed(AppRoute.settingsStorage),
-                  ),
-                  SettingsTile.navigation(
-                    icon: AppIcons.settingsAbout,
-                    iconColor: SettingsHue.about,
-                    title: l10n.settingsAbout,
-                    subtitle: version == null
-                        ? l10n.settingsAboutSummaryPending
-                        : l10n.settingsAboutSummary(version.version),
-                    onTap: () => context.pushNamed(AppRoute.settingsAbout),
-                  ),
-                ],
-              ),
-              if (!kReleaseMode) const DebugSection(),
-              const SizedBox(height: AppSpacing.xl),
-              SizedBox(height: context.bottomBarInset(tabs: false)),
-            ],
+                      onTap: () => context.pushNamed(AppRoute.settingsStorage),
+                    ),
+                    SettingsTile.navigation(
+                      icon: AppIcons.settingsAbout,
+                      iconColor: SettingsHue.about,
+                      title: l10n.settingsAbout,
+                      subtitle: version == null
+                          ? l10n.settingsAboutSummaryPending
+                          : l10n.settingsAboutSummary(version.version),
+                      onTap: () => context.pushNamed(AppRoute.settingsAbout),
+                    ),
+                  ],
+                ),
+                if (!kReleaseMode) const DebugSection(),
+                const SizedBox(height: AppSpacing.xl),
+                SizedBox(height: context.bottomBarInset(tabs: false)),
+              ],
+            ),
           ),
         ],
       ),

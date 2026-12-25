@@ -107,12 +107,14 @@ class _SmartPlaylistEditorPageState extends State<SmartPlaylistEditorPage> {
             ],
           ),
           body: ListView(
-            padding: EdgeInsets.fromLTRB(
-              0,
-              AppSpacing.md,
-              0,
-              AppSpacing.xl + MediaQuery.paddingOf(context).bottom,
-            ),
+            padding:
+                context.columnPadding +
+                EdgeInsets.fromLTRB(
+                  0,
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.xl + MediaQuery.paddingOf(context).bottom,
+                ),
             children: [
               if (!state.editing) ...[
                 _SectionLabel(l10n.smartStartFrom),

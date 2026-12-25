@@ -18,6 +18,7 @@ import 'package:troona/l10n/app_localizations.dart';
 import 'package:troona/services/scanner/media_scanner_service.dart';
 
 import '../../helpers/fake_player.dart';
+import '../../helpers/tablet.dart';
 
 class _UnusedLibrary extends Fake implements LibraryRepository {
   @override
@@ -42,6 +43,19 @@ Track _song(String id, int day) {
   );
 }
 
+/// The first scan of a new install, which reads an empty database first.
+const _firstScan = LibraryScanning(
+  progress: ScanProgress(phase: ScanPhase.scanning, progress: 0),
+  cached: LibraryLoaded(
+    allTracks: [],
+    allAlbums: [],
+    allArtists: [],
+    visibleTracks: [],
+    visibleAlbums: [],
+    visibleArtists: [],
+  ),
+);
+
 void main() {
   tearDown(getIt.reset);
 
@@ -49,11 +63,9 @@ void main() {
     WidgetTester tester,
     List<Track> tracks, {
     LibraryState? state,
+    Size size = const Size(400, 900),
   }) async {
-    tester.view
-      ..devicePixelRatio = 1
-      ..physicalSize = const Size(400, 900);
-    addTearDown(tester.view.reset);
+    useWindow(tester, size);
     final (:player, :port) = await testPlayer(addTearDown);
     final library = LibraryBloc(
       scanLibrary: ScanLibraryUseCase(_UnusedLibrary()),
@@ -111,6 +123,20 @@ void main() {
     expect(shown(tester), ['new', 'mid', 'old']);
   });
 
+  testWidgets('on a tablet: one centred column, scrolled from its margins '
+      'too', (tester) async {
+    await open(tester, [
+      for (var d = 0; d < 30; d++) _song('s$d', d),
+    ], size: tablet);
+    expectColumn(tester, find.byType(TrackListTile));
+    expect(tester.getTopLeft(find.text('30 songs')).dx, 336);
+
+    expect(shown(tester).first, 's29');
+    await tester.dragFrom(const Offset(100, 700), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(shown(tester).first, isNot('s29'));
+  });
+
   testWidgets('a tap plays the list as shown, from that song', (tester) async {
     final port = await open(tester, [
       _song('old', 1),
@@ -140,23 +166,15 @@ void main() {
 
   testWidgets('the first scan, nothing stored yet: it loads, as the Library '
       'does', (tester) async {
-    await open(
-      tester,
-      const [],
-      state: const LibraryScanning(
-        progress: ScanProgress(phase: ScanPhase.scanning, progress: 0),
-        // A new install reads an empty database first.
-        cached: LibraryLoaded(
-          allTracks: [],
-          allAlbums: [],
-          allArtists: [],
-          visibleTracks: [],
-          visibleAlbums: [],
-          visibleArtists: [],
-        ),
-      ),
-    );
+    await open(tester, const [], state: _firstScan);
     expect(find.byType(TrackShimmer), findsWidgets);
     expect(find.text('Nothing added yet'), findsNothing);
+  });
+
+  testWidgets('the first scan on a tablet: it loads in the same column', (
+    tester,
+  ) async {
+    await open(tester, const [], state: _firstScan, size: tablet);
+    expectColumn(tester, find.byType(TrackShimmer));
   });
 }

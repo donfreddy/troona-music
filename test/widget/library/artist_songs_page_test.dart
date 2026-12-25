@@ -17,6 +17,7 @@ import 'package:troona/features/player/data/playback_session_store.dart';
 import 'package:troona/l10n/app_localizations.dart';
 
 import '../../helpers/fake_player.dart';
+import '../../helpers/tablet.dart';
 
 class _Unused extends Fake implements ArtistDetailRepository {}
 
@@ -91,11 +92,9 @@ void main() {
     WidgetTester tester, {
     bool byPlays = true,
     ArtistDetailState? state,
+    Size size = const Size(400, 900),
   }) async {
-    tester.view
-      ..devicePixelRatio = 1
-      ..physicalSize = const Size(400, 900);
-    addTearDown(tester.view.reset);
+    useWindow(tester, size);
     SharedPreferences.setMockInitialValues({});
     final port = FakeAudioPort();
     final player = buildTestPlayerBloc(
@@ -164,6 +163,14 @@ void main() {
     expect(find.text('Songs'), findsWidgets);
     expect(find.text('Khaid • 3 songs'), findsOneWidget);
     expect(shown(tester), ['1', '2', '3']);
+  });
+
+  testWidgets('on a tablet: one centred column, Sort at the edge of the '
+      'window', (tester) async {
+    await open(tester, size: tablet);
+    expectColumn(tester, find.byType(TrackListTile));
+    expect(tester.getTopLeft(find.text('Khaid • 3 songs')).dx, 336);
+    expect(tester.getTopRight(find.byTooltip('Sort')).dx, greaterThan(1200));
   });
 
   testWidgets('nothing played: by title, and no order by plays to pick', (

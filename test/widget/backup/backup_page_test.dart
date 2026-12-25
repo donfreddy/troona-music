@@ -32,10 +32,12 @@ import 'package:troona/features/settings/data/repositories/settings_repository_i
 import 'package:troona/features/settings/domain/entities/app_settings.dart';
 import 'package:troona/features/settings/presentation/cubit/settings_cubit.dart';
 import 'package:troona/l10n/app_localizations.dart';
+import 'package:troona/features/settings/presentation/widgets/settings_section.dart';
 import 'package:troona/features/settings/presentation/widgets/settings_tile.dart';
 import 'package:troona/shared/widgets/app_button.dart';
 
 import '../../helpers/roboto.dart';
+import '../../helpers/tablet.dart';
 
 /// A backup holding playlists and settings, nothing else.
 final _saved = Backup(
@@ -233,6 +235,12 @@ void main() {
       });
     }
   }
+
+  testWidgets('on a tablet: one centred column', (tester) async {
+    useWindow(tester, tablet);
+    await pump(tester);
+    expectColumn(tester, find.byType(SettingsSection), inset: 12);
+  });
 
   testWidgets('lists the backups, the automatic one marked and counted', (
     tester,

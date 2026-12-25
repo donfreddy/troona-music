@@ -79,14 +79,17 @@ class _BackupPageState extends State<BackupPage> {
               GlassSliverHeader.largeTitle(
                 leading: const AppBackButton(),
                 title: l10n.backupTitle,
+                column: true,
               ),
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.sm,
-                  AppSpacing.md,
-                  context.bottomBarInset(tabs: false),
-                ),
+                padding:
+                    context.columnPadding +
+                    EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                      AppSpacing.md,
+                      context.bottomBarInset(tabs: false),
+                    ),
                 sliver: SliverList.list(
                   children: [
                     if (folder is! BackupFolderUnsupported)

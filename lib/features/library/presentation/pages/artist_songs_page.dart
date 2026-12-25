@@ -117,6 +117,7 @@ class _ArtistSongsPageState extends State<ArtistSongsPage> {
                 GlassSliverHeader.largeTitle(
                   leading: const AppBackButton(),
                   title: l10n.detailSongs,
+                  column: true,
                   actions: [
                     if (data != null)
                       GlassIconButton(
@@ -148,19 +149,24 @@ class _ArtistSongsPageState extends State<ArtistSongsPage> {
                 else ...[
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        0,
-                        AppSpacing.lg,
-                        AppSpacing.sm,
-                      ),
+                      padding:
+                          context.columnPadding +
+                          const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            0,
+                            AppSpacing.lg,
+                            AppSpacing.sm,
+                          ),
                       child: MetaLine([
                         context.artistName(data.artist.name),
                         l10n.songCount(tracks.length),
                       ]),
                     ),
                   ),
-                  _SongList(tracks: tracks, artist: data.artist),
+                  SliverPadding(
+                    padding: context.columnPadding,
+                    sliver: _SongList(tracks: tracks, artist: data.artist),
+                  ),
                 ],
                 SliverToBoxAdapter(
                   child: SizedBox(height: context.bottomBarInset()),

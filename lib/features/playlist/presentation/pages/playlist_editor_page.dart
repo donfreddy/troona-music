@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:troona/core/extensions/context_ext.dart';
+import 'package:troona/core/layout/app_layout.dart';
 import 'package:troona/core/theme/semantic/app_colors.dart';
 import 'package:troona/core/theme/semantic/app_icons.dart';
 import 'package:troona/core/theme/semantic/app_spacing.dart';
@@ -92,12 +93,14 @@ class _PlaylistEditorPageState extends State<PlaylistEditorPage> {
         ],
       ),
       body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          0,
-          AppSpacing.md,
-          0,
-          AppSpacing.xl + MediaQuery.paddingOf(context).bottom,
-        ),
+        padding:
+            context.columnPadding +
+            EdgeInsets.fromLTRB(
+              0,
+              AppSpacing.md,
+              0,
+              AppSpacing.xl + MediaQuery.paddingOf(context).bottom,
+            ),
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),

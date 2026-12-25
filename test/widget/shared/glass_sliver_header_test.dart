@@ -30,10 +30,11 @@ void main() {
     double textScale = 1,
     GlassQuality quality = GlassQuality.high,
     int rows = 40,
+    double width = 360,
   }) async {
     tester.view
       ..devicePixelRatio = 3
-      ..physicalSize = const Size(360, 640) * 3
+      ..physicalSize = Size(width, 640) * 3
       ..padding = const FakeViewPadding(top: statusBar * 3);
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.view.reset);
@@ -81,18 +82,21 @@ void main() {
     return controller;
   }
 
-  GlassSliverHeader largeTitle({String title = 'Library'}) =>
-      GlassSliverHeader.largeTitle(
-        title: title,
-        actions: [
-          GlassIconButton(
-            key: actionKey,
-            icon: Icons.refresh,
-            tooltip: 'Refresh',
-            onTap: () {},
-          ),
-        ],
-      );
+  GlassSliverHeader largeTitle({
+    String title = 'Library',
+    bool column = false,
+  }) => GlassSliverHeader.largeTitle(
+    title: title,
+    column: column,
+    actions: [
+      GlassIconButton(
+        key: actionKey,
+        icon: Icons.refresh,
+        tooltip: 'Refresh',
+        onTap: () {},
+      ),
+    ],
+  );
 
   BackdropFilter backdrop(WidgetTester tester) =>
       tester.widget<BackdropFilter>(find.byType(BackdropFilter));
@@ -122,6 +126,28 @@ void main() {
   ) async {
     controller.jumpTo(offset);
     await tester.pump();
+  }
+
+  for (final (width, column, left) in [
+    (360.0, true, 16.0),
+    (640.0, true, 16.0),
+    (1280.0, false, 16.0),
+    // Where a column of rows 640 dp wide starts.
+    (1280.0, true, 336.0),
+  ]) {
+    testWidgets('$width dp${column ? ', in a column' : ''}: the large title '
+        'starts at $left, the bar goes edge to edge', (tester) async {
+      await pump(tester, largeTitle(column: column), width: width);
+      expect(tester.getTopLeft(largeTitleText('Library')).dx, left);
+      expect(
+        tester.getRect(find.byType(NavigationToolbar)).right,
+        greaterThan(width - 20),
+      );
+      expect(
+        tester.getTopRight(find.byKey(actionKey)).dx,
+        greaterThan(width - 20),
+      );
+    });
   }
 
   testWidgets('expanded at rest: no blur, no compact title, no glass', (
