@@ -4,6 +4,14 @@ All notable changes to Troona are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Changed
+
+- On tablets and unfolded phones, covers show in more columns, and settings and forms sit in a centred column.
+
+### Fixed
+
+- A playlist's four covers fill their square on wide phones.
+
 ## [2.1.0] - 2026-12-24
 
 ### Added
