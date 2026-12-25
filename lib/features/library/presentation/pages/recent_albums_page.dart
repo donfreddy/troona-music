@@ -72,7 +72,7 @@ class RecentAlbumsPage extends StatelessWidget {
                     child: MetaLine([l10n.albumCount(albums.length)]),
                   ),
                 ),
-                // Two across, as the Library's albums.
+                // As many across as the Library's albums.
                 SliverPadding(
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   // Home's row holds the first of these cards: they would
@@ -80,7 +80,9 @@ class RecentAlbumsPage extends StatelessWidget {
                   sliver: HeroesOnceIn(
                     child: SliverGrid.builder(
                       gridDelegate: CardGrid(
-                        columns: 2,
+                        columns: CardGrid.albumsAcross(
+                          MediaQuery.sizeOf(context).width,
+                        ),
                         textHeight: AlbumCard.textHeight(context),
                       ),
                       itemCount: albums.length,

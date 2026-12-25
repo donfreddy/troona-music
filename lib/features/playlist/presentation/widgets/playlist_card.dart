@@ -3,6 +3,7 @@ import 'package:troona/core/router/app_router.dart';
 import 'package:troona/core/theme/semantic/app_colors.dart';
 import 'package:troona/core/theme/semantic/app_spacing.dart';
 import 'package:troona/features/library/domain/entities/playlist.dart';
+import 'package:troona/features/library/presentation/widgets/album_card.dart';
 import 'package:troona/features/playlist/presentation/widgets/playlist_cover.dart';
 import 'package:troona/core/extensions/context_ext.dart';
 
@@ -21,6 +22,11 @@ class PlaylistCard extends StatelessWidget {
     this.size,
     this.onLongPress,
   });
+
+  /// Height of the card below its cover at the phone's font size: its two
+  /// lines are an [AlbumCard]'s.
+  static double textHeight(BuildContext context) =>
+      AlbumCard.textHeight(context);
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +53,13 @@ class PlaylistCard extends StatelessWidget {
             fontWeight: FontWeight.w600,
             color: Colors.white,
             height: 1.2,
+          ),
+          // Exactly its size times its height, whatever fonts draw it: a
+          // name mixing scripts (Latin and CJK) would run taller.
+          strutStyle: const StrutStyle(
+            fontSize: 14,
+            height: 1.2,
+            forceStrutHeight: true,
           ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

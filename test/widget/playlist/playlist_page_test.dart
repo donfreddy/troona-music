@@ -50,8 +50,14 @@ void main() {
   setUpAll(loadRoboto);
 
   /// Twelve playlists of four albums, in a window [width] dp wide.
-  Future<void> pump(WidgetTester tester, double width) async {
+  Future<void> pump(
+    WidgetTester tester,
+    double width, {
+    double textScale = 1,
+  }) async {
     useWindow(tester, Size(width, 800));
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     getIt.registerSingleton(GetTracksByIdsUseCase(_Covers()));
     addTearDown(getIt.reset);
     final playlists = MemoryPlaylists();
@@ -98,7 +104,15 @@ void main() {
     ].length;
   }
 
-  for (final (width, expected) in [(320.0, 2), (360.0, 2), (448.0, 2)]) {
+  for (final (width, expected) in [
+    (320.0, 2),
+    (360.0, 2),
+    (448.0, 2),
+    (673.0, 3),
+    (690.0, 4),
+    (800.0, 4),
+    (1280.0, 6),
+  ]) {
     testWidgets('$width dp: $expected playlists across, each mosaic filling '
         'its square', (tester) async {
       await pump(tester, width);
@@ -120,6 +134,35 @@ void main() {
         // Two by two, a hairline between them.
         expect(tester.getSize(tiles.at(i)), Size.square((cell - 1.5) / 2));
       }
+    });
+  }
+
+  testWidgets('more across as a phone unfolds, the page open', (tester) async {
+    await pump(tester, 412);
+    expect(across(tester), 2);
+    tester.view.physicalSize = tablet;
+    await tester.pumpAndSettle();
+    expect(across(tester), 6);
+    expect(tester.takeException(), isNull);
+  });
+
+  // The narrowest cells for two, three and four across.
+  for (final width in [320.0, 465.0, 687.0]) {
+    testWidgets('$width dp, text x2.0: both lines whole under every cover', (
+      tester,
+    ) async {
+      await pump(tester, width, textScale: 2);
+      final cards = find.byType(PlaylistCard);
+      expect(cards, findsWidgets);
+      final lines = find.descendant(
+        of: cards.first,
+        matching: find.byType(Text),
+      );
+      expect(lines, findsNWidgets(2));
+      expect(
+        tester.getBottomLeft(lines.last).dy,
+        lessThanOrEqualTo(tester.getBottomLeft(cards.first).dy + 0.01),
+      );
     });
   }
 }

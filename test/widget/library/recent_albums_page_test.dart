@@ -21,6 +21,7 @@ import 'package:troona/services/scanner/media_scanner_service.dart';
 import 'package:troona/shared/widgets/artwork_image.dart';
 
 import '../../helpers/fake_player.dart';
+import '../../helpers/tablet.dart';
 
 class _UnusedLibrary extends Fake implements LibraryRepository {
   @override
@@ -54,11 +55,9 @@ void main() {
     List<Track> tracks, {
     LibraryState? state,
     GoRouter? router,
+    Size size = const Size(400, 900),
   }) async {
-    tester.view
-      ..devicePixelRatio = 1
-      ..physicalSize = const Size(400, 900);
-    addTearDown(tester.view.reset);
+    useWindow(tester, size);
     final (:player, port: _) = await testPlayer(addTearDown);
     library = LibraryBloc(
       scanLibrary: ScanLibraryUseCase(_UnusedLibrary()),
@@ -125,6 +124,41 @@ void main() {
     expect(find.text('Recent albums'), findsWidgets);
     expect(find.text('3 albums'), findsOneWidget);
     expect(shown(tester), ['1', '2', '3']);
+  });
+
+  testWidgets('more across on a wider window, the page kept where it was as '
+      'a phone unfolds', (tester) async {
+    int across() {
+      final cards = find.byType(AlbumCard);
+      final top = tester.getTopLeft(cards.first).dy;
+      return [
+        for (var i = 0; i < cards.evaluate().length; i++)
+          if (tester.getTopLeft(cards.at(i)).dy == top) i,
+      ].length;
+    }
+
+    double scrolled() => tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .pixels;
+
+    await open(tester, [for (var d = 0; d < 50; d++) _song('s$d', d, d)]);
+    expect(across(), 2);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    final before = scrolled();
+    expect(before, greaterThan(300));
+
+    tester.view.physicalSize = const Size(673, 841);
+    await tester.pumpAndSettle();
+    expect(across(), 3);
+    expect(scrolled(), before);
+
+    tester.view.physicalSize = tablet;
+    await tester.pumpAndSettle();
+    expect(across(), 6);
+    expect(scrolled(), before);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the last fifty, not every album', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:troona/core/extensions/context_ext.dart';
@@ -9,7 +11,8 @@ import 'package:troona/features/player/presentation/bloc/player/player_bloc.dart
 import 'package:troona/shared/widgets/artwork_image.dart';
 import 'package:troona/shared/widgets/entrance_fader.dart';
 
-/// A 2×2 grid of recently played tracks (Spotify-style compact cards).
+/// The songs played last, as compact cards (Spotify-style): two by two on a
+/// phone, side by side on one line where a wider window has room for them.
 ///
 /// Each card is tappable and launches playback of the selected track
 /// within the recently-played context queue.
@@ -18,67 +21,48 @@ class RecentlyPlayedGrid extends StatelessWidget {
 
   const RecentlyPlayedGrid({super.key, required this.tracks});
 
+  static const _most = 4;
+
+  /// Narrowest card on one line: about a phone's own.
+  static const double _minCard = 150;
+  static const double _gap = AppSpacing.md;
+
   @override
   Widget build(BuildContext context) {
+    final count = math.min(tracks.length, _most);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-      child: Column(
-        children: [
-          if (tracks.length >= 2)
-            Row(
-              children: [
-                Expanded(
-                  child: EntranceFader.staggered(
-                    index: 0,
-                    slideY: 0.03,
-                    child: _RecentCard(
-                      track: tracks[0],
-                      onTap: () => _play(context, 0),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: EntranceFader.staggered(
-                    index: 1,
-                    slideY: 0.03,
-                    child: _RecentCard(
-                      track: tracks[1],
-                      onTap: () => _play(context, 1),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          if (tracks.length >= 4) ...[
-            const SizedBox(height: AppSpacing.md),
-            Row(
-              children: [
-                Expanded(
-                  child: EntranceFader.staggered(
-                    index: 2,
-                    slideY: 0.03,
-                    child: _RecentCard(
-                      track: tracks[2],
-                      onTap: () => _play(context, 2),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: EntranceFader.staggered(
-                    index: 3,
-                    slideY: 0.03,
-                    child: _RecentCard(
-                      track: tracks[3],
-                      onTap: () => _play(context, 3),
-                    ),
-                  ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final oneLine =
+              constraints.maxWidth >= count * (_minCard + _gap) - _gap;
+          final across = oneLine ? math.max(2, count) : 2;
+          return Column(
+            children: [
+              // Full rows only.
+              for (var first = 0; first + across <= count; first += across) ...[
+                if (first > 0) const SizedBox(height: _gap),
+                Row(
+                  children: [
+                    for (var i = first; i < first + across; i++) ...[
+                      if (i > first) const SizedBox(width: _gap),
+                      Expanded(
+                        child: EntranceFader.staggered(
+                          index: i,
+                          slideY: 0.03,
+                          child: _RecentCard(
+                            track: tracks[i],
+                            onTap: () => _play(context, i),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
-            ),
-          ],
-        ],
+            ],
+          );
+        },
       ),
     );
   }

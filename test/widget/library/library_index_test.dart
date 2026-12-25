@@ -301,6 +301,14 @@ void main() {
           AppSpacing.xl;
     }
 
+    /// Expects [across] cards of [type] on the first row, no more.
+    void expectAcross(WidgetTester tester, Type type, int across) {
+      final cards = find.byType(type);
+      final top = tester.getTopLeft(cards.first).dy;
+      expect(tester.getTopLeft(cards.at(across - 1)).dy, top);
+      expect(tester.getTopLeft(cards.at(across)).dy, greaterThan(top));
+    }
+
     /// The bottom of the last line of text in [card].
     double lastLineBottom(WidgetTester tester, Finder card) => tester
         .getRect(find.descendant(of: card, matching: find.byType(Text)).last)
@@ -499,6 +507,67 @@ void main() {
         closeTo(tester.getBottomLeft(first).dy, 0.5),
       );
     });
+
+    // More across as the window grows, the page open: the letters follow.
+    for (final (size, albums, artists) in [
+      (const Size(673, 841), 3, 5),
+      (const Size(1280, 800), 6, 9),
+    ]) {
+      for (final (filter, across, name, type) in [
+        (LibraryFilter.albums, albums, 'H album 21', AlbumCard),
+        (LibraryFilter.artists, artists, 'E artist 12', ArtistCard),
+      ]) {
+        testWidgets('a phone unfolded to ${size.width} dp: $across '
+            '${filter.name} across, a letter brings its first one under the '
+            'header', (tester) async {
+          await pump(tester, filter: filter);
+          tester.view.physicalSize = size * 3;
+          await tester.pump();
+          expectAcross(tester, type, across);
+          // The last column stays clear of the letters.
+          expect(
+            tester.getRect(find.byType(type).at(across - 1)).right,
+            lessThanOrEqualTo(size.width - LibraryIndex.width),
+          );
+
+          await tester.tap(letter(name[0]));
+          await tester.pump();
+          final first = find.ancestor(
+            of: find.text(name),
+            matching: find.byType(type),
+          );
+          expect(
+            tester.getTopLeft(first).dy,
+            closeTo(pinnedBottom(tester), 0.5),
+          );
+        });
+      }
+    }
+
+    // Where the strip's own room would have made one column fewer.
+    for (final (filter, width, type) in [
+      (LibraryFilter.albums, 690.0, AlbumCard),
+      (LibraryFilter.artists, 480.0, ArtistCard),
+    ]) {
+      for (final indexed in [true, false]) {
+        testWidgets('$width dp: four ${filter.name} across, '
+            '${indexed ? 'the index shown' : 'too few for an index'}', (
+          tester,
+        ) async {
+          await pump(
+            tester,
+            filter: filter,
+            size: Size(width, 829),
+            read: () => _read().take(indexed ? 60 : 18).toList(),
+          );
+          expect(
+            find.byType(LibraryIndex),
+            indexed ? findsOneWidget : findsNothing,
+          );
+          expectAcross(tester, type, 4);
+        });
+      }
+    }
 
     for (final scale in [1.0, 1.3, 2.0]) {
       testWidgets('360 x 640, text x$scale: three artists across, each cell '
