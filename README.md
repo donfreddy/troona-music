@@ -153,7 +153,7 @@ Permissions are declared in [`AndroidManifest.xml`](android/app/src/main/Android
 
 ## Contributing
 
-Bug reports, fixes, translations and well-scoped features are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers the setup, the conventions and what a review looks for. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+Bug reports, fixes, translations and well-scoped features are welcome. [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) covers the setup, the conventions and what a review looks for. Everyone taking part follows the [Code of Conduct](docs/CODE_OF_CONDUCT.md).
 
 ## Design credit
 

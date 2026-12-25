@@ -7,7 +7,7 @@ Troona is an offline player for the songs already on the phone, written in Flutt
 Read next, in this order:
 
 1. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the parts fit together, and why.
-2. [CONTRIBUTING.md](CONTRIBUTING.md): setup, commits, tests, translations.
+2. [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md): setup, commits, tests, translations.
 3. The doc comments of the classes you touch. They hold the details and the reasons: read them before you change a behaviour, and change them with it.
 
 This file holds what a change easily gets wrong: the rules, the shared entry points and the traps. When a document and the code disagree on a fact, the code is right: fix the document in the same change. Code that breaks a rule is a fault to report, not an example.

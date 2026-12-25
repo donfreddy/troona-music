@@ -2,7 +2,7 @@
 
 How Troona is built, and why. This guide says where things are, the rules that hold everywhere, and the reasons the code does not show. The details are in the doc comments of the classes named here: read those next.
 
-The [README](../README.md) presents the app. [CONTRIBUTING](../CONTRIBUTING.md) covers the setup and the conventions. The rules for the interface (one entry point per kind of surface, the blur budget) are in [CLAUDE.md](../CLAUDE.md).
+The [README](../README.md) presents the app. [CONTRIBUTING](CONTRIBUTING.md) covers the setup and the conventions. The rules for the interface (one entry point per kind of surface, the blur budget) are in [CLAUDE.md](../CLAUDE.md).
 
 - [Layers](#layers)
 - [Start-up and dependencies](#start-up-and-dependencies)
