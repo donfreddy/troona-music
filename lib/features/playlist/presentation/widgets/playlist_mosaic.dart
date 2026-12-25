@@ -102,12 +102,14 @@ class _PlaylistMosaicState extends State<PlaylistMosaic> {
         children: [
           Expanded(
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [tile(0), const SizedBox(width: 1.5), tile(1)],
             ),
           ),
           const SizedBox(height: 1.5),
           Expanded(
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [tile(2), const SizedBox(width: 1.5), tile(3)],
             ),
           ),

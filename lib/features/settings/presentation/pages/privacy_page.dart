@@ -35,14 +35,17 @@ class PrivacyPage extends StatelessWidget {
           GlassSliverHeader.largeTitle(
             leading: const AppBackButton(),
             title: l10n.privacyTitle,
+            column: true,
           ),
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.sm,
-              AppSpacing.lg,
-              context.bottomBarInset(tabs: false),
-            ),
+            padding:
+                context.columnPadding +
+                EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.lg,
+                  context.bottomBarInset(tabs: false),
+                ),
             sliver: SliverList.list(
               children: [
                 Text(

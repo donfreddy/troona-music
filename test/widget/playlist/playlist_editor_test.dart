@@ -11,6 +11,7 @@ import 'package:troona/l10n/app_localizations.dart';
 import 'package:troona/shared/widgets/artwork_image.dart';
 
 import '../../helpers/fake_smart.dart';
+import '../../helpers/tablet.dart';
 
 /// The route's transition, without waiting to settle: the focused field's
 /// cursor blinks forever, so pumpAndSettle never returns.
@@ -73,6 +74,12 @@ void main() {
       controller.selection,
       const TextSelection(baseOffset: 0, extentOffset: 14),
     );
+  });
+
+  testWidgets('on a tablet: the form in one centred column', (tester) async {
+    useWindow(tester, tablet);
+    await pump(tester);
+    expectColumn(tester, find.byType(TextField), inset: 16, title: false);
   });
 
   testWidgets('Save keeps the name filled in', (tester) async {

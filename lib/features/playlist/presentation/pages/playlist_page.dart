@@ -10,6 +10,7 @@ import 'package:troona/core/utils/haptics_helper.dart';
 import 'package:troona/features/library/domain/entities/playlist.dart';
 import 'package:troona/features/library/domain/entities/track.dart';
 import 'package:troona/features/library/presentation/bloc/library/library_bloc.dart';
+import 'package:troona/features/library/presentation/widgets/card_grid.dart';
 import 'package:troona/features/playlist/presentation/bloc/playlist/playlist_bloc.dart';
 import 'package:troona/features/playlist/presentation/pages/playlist_editor_page.dart';
 import 'package:troona/features/playlist/presentation/utils/default_playlist_name.dart';
@@ -166,13 +167,14 @@ class _PlaylistsBody extends StatelessWidget {
             ),
             sliver: isGrid
                 ? SliverGrid.builder(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: AppSpacing.md,
-                          mainAxisSpacing: AppSpacing.lg,
-                          childAspectRatio: 0.70,
-                        ),
+                    // As many across as the Library's albums.
+                    gridDelegate: CardGrid(
+                      columns: CardGrid.albumsAcross(
+                        MediaQuery.sizeOf(context).width,
+                      ),
+                      textHeight: PlaylistCard.textHeight(context),
+                      aspectRatio: 0.70,
+                    ),
                     itemCount: custom.length,
                     itemBuilder: (context, index) => PlaylistCard(
                       playlist: custom[index],

@@ -44,13 +44,17 @@ class RecentlyAddedPage extends StatelessWidget {
                 GlassSliverHeader.largeTitle(
                   leading: const AppBackButton(),
                   title: l10n.recentlyAddedTitle,
+                  column: true,
                 ),
                 // The first scan has stored nothing yet, as the Library
                 // shows it.
                 if (loading)
-                  SliverList.builder(
-                    itemCount: 20,
-                    itemBuilder: (_, _) => const TrackShimmer(),
+                  SliverPadding(
+                    padding: context.columnPadding,
+                    sliver: SliverList.builder(
+                      itemCount: 20,
+                      itemBuilder: (_, _) => const TrackShimmer(),
+                    ),
                   )
                 else if (tracks.isEmpty)
                   SliverFillRemaining(
@@ -64,31 +68,36 @@ class RecentlyAddedPage extends StatelessWidget {
                 else ...[
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        0,
-                        AppSpacing.lg,
-                        AppSpacing.sm,
-                      ),
+                      padding:
+                          context.columnPadding +
+                          const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            0,
+                            AppSpacing.lg,
+                            AppSpacing.sm,
+                          ),
                       child: MetaLine([l10n.songCount(tracks.length)]),
                     ),
                   ),
-                  SliverList.separated(
-                    itemCount: tracks.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 0.5,
-                      indent: 72,
-                      color: context.colors.separator.withValues(alpha: 0.4),
-                    ),
-                    itemBuilder: (context, i) => TrackListTile(
-                      key: ValueKey('recent-${tracks[i].id}'),
-                      track: tracks[i],
-                      // The list plays on in the order shown.
-                      onTap: () => context.read<PlayerBloc>().add(
-                        PlayTrackRequested(
-                          tracks[i],
-                          contextQueue: tracks,
-                          contextIndex: i,
+                  SliverPadding(
+                    padding: context.columnPadding,
+                    sliver: SliverList.separated(
+                      itemCount: tracks.length,
+                      separatorBuilder: (_, _) => Divider(
+                        height: 0.5,
+                        indent: 72,
+                        color: context.colors.separator.withValues(alpha: 0.4),
+                      ),
+                      itemBuilder: (context, i) => TrackListTile(
+                        key: ValueKey('recent-${tracks[i].id}'),
+                        track: tracks[i],
+                        // The list plays on in the order shown.
+                        onTap: () => context.read<PlayerBloc>().add(
+                          PlayTrackRequested(
+                            tracks[i],
+                            contextQueue: tracks,
+                            contextIndex: i,
+                          ),
                         ),
                       ),
                     ),

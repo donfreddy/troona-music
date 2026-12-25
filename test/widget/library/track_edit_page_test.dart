@@ -16,6 +16,7 @@ import 'package:troona/shared/widgets/app_button.dart';
 
 import '../../helpers/fake_player.dart';
 import '../../helpers/roboto.dart';
+import '../../helpers/tablet.dart';
 
 final class _Repo implements TrackEditRepository {
   TrackEdit stored;
@@ -121,6 +122,12 @@ void main() {
     await tester.pump();
     expect(field('Tilte'), findsOneWidget);
     expect(find.text('CORRECTED'), findsNothing);
+  });
+
+  testWidgets('on a tablet: the form in one centred column', (tester) async {
+    useWindow(tester, tablet);
+    await pump(tester, _Repo());
+    expectColumn(tester, find.byType(TextField), inset: 16, title: false);
   });
 
   testWidgets('saves the fields changed, and only those', (tester) async {

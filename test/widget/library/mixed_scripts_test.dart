@@ -8,12 +8,14 @@ import 'package:troona/core/di/injection.dart';
 import 'package:troona/core/theme/app_theme.dart';
 import 'package:troona/features/library/domain/entities/album.dart';
 import 'package:troona/features/library/domain/entities/artist.dart';
+import 'package:troona/features/library/domain/entities/playlist.dart';
 import 'package:troona/features/library/domain/entities/track.dart';
 import 'package:troona/features/library/presentation/widgets/album_card.dart';
 import 'package:troona/features/library/presentation/widgets/artist_card.dart';
 import 'package:troona/features/library/presentation/widgets/track_list_tile.dart';
 import 'package:troona/features/metadata/domain/repositories/metadata_repository.dart';
 import 'package:troona/features/player/data/playback_session_store.dart';
+import 'package:troona/features/playlist/presentation/widgets/playlist_card.dart';
 import 'package:troona/l10n/app_localizations.dart';
 
 import '../../helpers/fake_player.dart';
@@ -120,7 +122,7 @@ void main() {
     testWidgets('text x$scale: cards are their cover and their measured '
         'text, mixed names included', (tester) async {
       const width = 110.0;
-      late double albumText, artistText;
+      late double albumText, artistText, playlistText;
       await pump(
         tester,
         scale,
@@ -128,6 +130,7 @@ void main() {
           builder: (context) {
             albumText = AlbumCard.textHeight(context);
             artistText = ArtistCard.textHeight(context);
+            playlistText = PlaylistCard.textHeight(context);
             return Align(
               alignment: Alignment.topLeft,
               child: SizedBox(
@@ -152,6 +155,13 @@ void main() {
                         trackCount: 3,
                       ),
                     ),
+                    PlaylistCard(
+                      playlist: Playlist(
+                        id: '1',
+                        name: 'Ag 日本 playlist',
+                        trackIds: [],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -167,6 +177,10 @@ void main() {
       expect(
         tester.getSize(find.byType(ArtistCard)).height,
         closeTo(width + artistText, 0.01),
+      );
+      expect(
+        tester.getSize(find.byType(PlaylistCard)).height,
+        closeTo(width + playlistText, 0.01),
       );
     });
   }

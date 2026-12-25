@@ -610,7 +610,7 @@ class _AlbumsView extends StatelessWidget {
       sliver: SliverGrid.builder(
         key: listKey,
         gridDelegate: CardGrid(
-          columns: 2,
+          columns: CardGrid.albumsAcross(MediaQuery.sizeOf(context).width),
           textHeight: AlbumCard.textHeight(context),
         ),
         itemCount: albums.length,
@@ -656,10 +656,8 @@ class _ArtistsView extends StatelessWidget {
       padding: _gridPadding(indexed),
       sliver: SliverGrid.builder(
         key: listKey,
-        // Three across: a circle reads at a third of the width, and twice
-        // as many artists fit on a screen.
         gridDelegate: CardGrid(
-          columns: 3,
+          columns: CardGrid.artistsAcross(MediaQuery.sizeOf(context).width),
           textHeight: ArtistCard.textHeight(context),
         ),
         itemCount: artists.length,

@@ -42,8 +42,10 @@ import 'package:troona/features/settings/presentation/pages/help_page.dart';
 import 'package:troona/features/settings/presentation/pages/licenses_page.dart';
 import 'package:troona/features/settings/presentation/utils/license_catalog.dart';
 import 'package:troona/features/settings/presentation/pages/online_settings_page.dart';
+import 'package:troona/features/settings/presentation/pages/privacy_page.dart';
 import 'package:troona/features/settings/presentation/pages/settings_page.dart';
 import 'package:troona/features/settings/presentation/pages/storage_settings_page.dart';
+import 'package:troona/features/settings/presentation/widgets/settings_section.dart';
 import 'package:troona/features/settings/presentation/widgets/settings_tile.dart';
 import 'package:troona/features/updates/domain/use_cases/check_for_update_use_case.dart';
 import 'package:troona/features/updates/presentation/cubit/update_cubit.dart';
@@ -54,6 +56,7 @@ import 'package:troona/services/scanner/media_scanner_service.dart';
 import '../../helpers/fake_equalizer.dart';
 import '../../helpers/fake_player.dart';
 import '../../helpers/roboto.dart';
+import '../../helpers/tablet.dart';
 import '../../unit/updates/update_fakes.dart';
 
 final class _Maintenance extends Fake implements MaintenanceRepository {
@@ -266,6 +269,42 @@ void main() {
       }
     }
   }
+
+  for (final MapEntry(key: name, value: page) in {
+    ...pages,
+    'folders': () => LibraryFoldersPage(stored: libraryRepo),
+  }.entries) {
+    testWidgets('$name on a tablet: one centred column, scrolled from its '
+        'margins too', (tester) async {
+      useWindow(tester, tablet);
+      await pump(tester, page());
+      expectColumn(tester, find.byType(SettingsSection));
+
+      // Low enough for every page to have something to scroll.
+      tester.view.physicalSize = Size(tablet.width, 400);
+      await tester.pumpAndSettle();
+      await tester.dragFrom(const Offset(100, 350), const Offset(0, -200));
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      expect(position.pixels, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the privacy policy on a tablet: one centred column', (
+    tester,
+  ) async {
+    useWindow(tester, tablet);
+    await pump(tester, const PrivacyPage());
+    // The text of each part, under its title.
+    expectColumn(
+      tester,
+      find.descendant(of: find.byType(SliverList), matching: find.byType(Text)),
+      inset: 16,
+    );
+  });
 
   group('folders', () {
     /// The phone stores [ids]; the library holds the ones not left out.
@@ -760,6 +799,19 @@ void main() {
       expect(find.text('go_router'), findsWidgets);
       expect(find.text('THE SOFTWARE IS PROVIDED "AS IS".'), findsOneWidget);
       expect(find.byType(AppBackButton), findsOneWidget);
+    });
+
+    testWidgets('on a tablet: one centred column, the text of a license '
+        'too', (tester) async {
+      useWindow(tester, tablet);
+      await pump(tester, const LicensesPage());
+      expectColumn(tester, find.byType(SettingsSection));
+
+      await pump(tester, const LicenseDetailPage(index: 0));
+      final text = tester.getRect(find.byType(SelectableText).first);
+      expect(text.left, greaterThanOrEqualTo(336));
+      expect(text.right, lessThanOrEqualTo(944));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('a place no longer listed says so', (tester) async {

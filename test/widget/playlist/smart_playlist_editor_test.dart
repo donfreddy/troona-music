@@ -11,6 +11,7 @@ import 'package:troona/l10n/app_localizations.dart';
 import '../../helpers/fake_player.dart';
 import '../../helpers/fake_smart.dart';
 import '../../helpers/roboto.dart';
+import '../../helpers/tablet.dart';
 
 void main() {
   setUpAll(loadRoboto);
@@ -104,6 +105,12 @@ void main() {
       });
     }
   }
+
+  testWidgets('on a tablet: the form in one centred column', (tester) async {
+    useWindow(tester, tablet);
+    await pump(tester);
+    expectColumn(tester, find.byType(TextField), inset: 16, title: false);
+  });
 
   testWidgets('a template fills the name and counts its songs', (tester) async {
     final cubit = await pump(tester);
